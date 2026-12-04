@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "VSExtensions.FormatXaml.Tools": {
+      "commandName": "Project",
+      "commandLineArgs": "--version"
+    }
+  }
+}

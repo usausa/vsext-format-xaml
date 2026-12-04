@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
+
+  <PropertyGroup>
+    <TargetFrameworks>vs18_11</TargetFrameworks>
+    <ExtensionType>VisualStudio.Extensibility</ExtensionType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MessagePack" Version="2.5.307" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../VSExtensions.FormatXaml.Core/VSExtensions.FormatXaml.Core.csproj" />
+  </ItemGroup>
+
+</Project>

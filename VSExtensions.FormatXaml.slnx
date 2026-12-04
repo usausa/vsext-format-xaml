@@ -5,11 +5,17 @@
     <File Path=".gitignore" />
     <File Path=".globalconfig" />
     <File Path="AGENTS.md" />
+    <File Path="build.ps1" />
     <File Path="CodeCoverage.runsettings" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
+    <File Path="global.json" />
     <File Path="LICENSE" />
     <File Path="README.md" />
     <File Path="VSExtensions.FormatXaml.sln.DotSettings" />
   </Folder>
+  <Project Path="VSExtensions.FormatXaml.Core/VSExtensions.FormatXaml.Core.csproj" />
+  <Project Path="VSExtensions.FormatXaml.Tools/VSExtensions.FormatXaml.Tools.csproj" />
+  <Project Path="VSExtensions.FormatXaml.VisualStudio/VSExtensions.FormatXaml.VisualStudio.csproj" />
+  <Project Path="VSExtensions.FormatXaml.Tests/VSExtensions.FormatXaml.Tests.csproj" />
 </Solution>

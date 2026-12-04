@@ -1,0 +1,13 @@
+{
+  "sdk": {
+    "version": "11.0.100",
+    "rollForward": "latestPatch",
+    "allowPrerelease": false
+  },
+  "msbuild-sdks": {
+    "Microsoft.VisualStudio.Sdk.Build": "18.11.1098"
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
+  }
+}
