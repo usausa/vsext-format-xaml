@@ -10,6 +10,6 @@
     <File Path="Directory.Build.targets" />
     <File Path="LICENSE" />
     <File Path="README.md" />
-    <File Path="VSExtension.FormatXaml.sln.DotSettings" />
+    <File Path="VSExtensions.FormatXaml.sln.DotSettings" />
   </Folder>
 </Solution>
