@@ -16,6 +16,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BeaverKnife.FormatXaml.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../BeaverKnife.FormatXaml.Core/BeaverKnife.FormatXaml.Core.csproj" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

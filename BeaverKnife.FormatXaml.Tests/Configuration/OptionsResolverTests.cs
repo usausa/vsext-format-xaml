@@ -10,32 +10,35 @@ public sealed class OptionsResolverTests
     public void DefaultsAreUsedWithoutSettings()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
         Assert.Empty(result.Diagnostics);
         Assert.Equal(FormatterOptions.Default, result.Options);
+        Assert.Null(result.ConfigurationPath);
+        Assert.False(result.IsExcluded);
         Assert.All(result.Values, static x => Assert.Equal(OptionOrigin.Default, x.Origin));
-        Assert.Equal(EditorConfigKeys.All, result.Values.Select(static x => x.Key));
+        Assert.Equal(ConfigurationKeys.All.Append(ConfigurationKeys.Exclude), result.Values.Select(static x => x.Key));
     }
 
     [Fact]
     public void AllKeysAreApplied()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", """
-            root = true
-
-            [*.{xaml,axaml}]
-            indent_style = tab
-            indent_size = 2
-            tab_width = 8
-            xaml_formatter_wrap_mode = none
-            xaml_formatter_max_attributes_on_one_line = 0
-            xaml_formatter_max_attributes_per_line = none
-            xaml_formatter_first_attribute_on_same_line = false
-            xaml_formatter_dialect = avalonia
+        temp.Write(ConfigurationKeys.FileName, """
+            {
+              "$schema": "https://example.com/format-xaml.schema.json",
+              "indentStyle": "tab",
+              "indentSize": 2,
+              "tabWidth": 8,
+              "wrapMode": "none",
+              "maxAttributesOnOneLine": 0,
+              "maxAttributesPerLine": null,
+              "firstAttributeOnSameLine": false,
+              "attributeIndent": "indent",
+              "dialect": "avalonia",
+              "exclude": []
+            }
             """);
 
         var result = OptionsResolver.Resolve(temp.Combine("MainView.axaml"));
@@ -48,6 +51,7 @@ public sealed class OptionsResolverTests
             MaxAttributesOnOneLine = 0,
             MaxAttributesPerLine = null,
             FirstAttributeOnSameLine = false,
+            AttributeIndent = AttributeIndent.Indent,
             IndentStyle = IndentStyle.Tab,
             IndentSize = 2,
             TabWidth = 8
@@ -56,127 +60,77 @@ public sealed class OptionsResolverTests
     }
 
     [Fact]
-    public void RootStopsParentSearch()
+    public void NearestFileIsUsedWithoutMerging()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nxaml_formatter_wrap_mode = none\nindent_size = 2\n");
-        temp.Write("src/.editorconfig", "root = true\n[*.xaml]\nindent_size = 3\n");
-        temp.Write("src/Views/.editorconfig", "[*.xaml]\nxaml_formatter_dialect = maui11\n");
+        temp.Write(ConfigurationKeys.FileName, """{ "wrapMode": "none", "indentSize": 2 }""");
+        var nearest = temp.Write("src/Views/" + ConfigurationKeys.FileName, """{ "dialect": "maui11" }""");
 
-        var result = OptionsResolver.Resolve(temp.Combine("src/Views/MainPage.xaml"));
+        var result = OptionsResolver.Resolve(temp.Combine("src/Views/Pages/MainPage.xaml"));
 
-        Assert.NotNull(result.Options);
-        Assert.Equal(WrapMode.Attributes, result.Options.WrapMode);
-        Assert.Equal(3, result.Options.IndentSize);
-        Assert.Equal(XamlDialect.Maui11, result.Options.Dialect);
-    }
-
-    [Fact]
-    public void LaterSectionsAndNearerFilesWin()
-    {
-        using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nindent_size = 2\nxaml_formatter_dialect = xml\n[Views/*.xaml]\nxaml_formatter_dialect = maui11\n");
-        temp.Write("Views/Sub/.editorconfig", "[*]\nindent_size = 6\n");
-
-        var page = OptionsResolver.Resolve(temp.Combine("Views/MainPage.xaml"));
-        var nested = OptionsResolver.Resolve(temp.Combine("Views/Sub/Item.xaml"));
-        var other = OptionsResolver.Resolve(temp.Combine("App.xaml"));
-
-        Assert.Equal(XamlDialect.Maui11, page.Options?.Dialect);
-        Assert.Equal(2, page.Options?.IndentSize);
-        Assert.Equal(XamlDialect.Xml, nested.Options?.Dialect);
-        Assert.Equal(6, nested.Options?.IndentSize);
-        Assert.Equal(XamlDialect.Xml, other.Options?.Dialect);
-    }
-
-    [Fact]
-    public void UnsetRestoresDefault()
-    {
-        using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nindent_size = 2\nxaml_formatter_dialect = maui11\n");
-        temp.Write("Views/.editorconfig", "[*.xaml]\nindent_size = unset\nxaml_formatter_dialect = UNSET\n");
-
-        var result = OptionsResolver.Resolve(temp.Combine("Views/MainPage.xaml"));
-
-        Assert.Equal(FormatterOptions.Default, result.Options);
-        Assert.All(result.Values, static x => Assert.Equal(OptionOrigin.Default, x.Origin));
-    }
-
-    [Fact]
-    public void IndentSizeTabUsesTabWidth()
-    {
-        using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nindent_style = tab\nindent_size = tab\ntab_width = 3\n");
-
-        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
-
-        Assert.Equal(3, result.Options?.IndentSize);
-        Assert.Equal(3, result.Options?.TabWidth);
+        Assert.Equal(Path.GetFullPath(nearest), result.ConfigurationPath);
+        Assert.Equal(FormatterOptions.Default with { Dialect = XamlDialect.Maui11 }, result.Options);
     }
 
     [Fact]
     public void TabWidthDefaultsToIndentSize()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nindent_size = 2\n");
+        temp.Write(ConfigurationKeys.FileName, """{ "indentSize": 3 }""");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
-        Assert.Equal(2, result.Options?.IndentSize);
-        Assert.Equal(2, result.Options?.TabWidth);
+        Assert.Equal(3, result.Options?.TabWidth);
     }
 
     [Fact]
-    public void KeysAndValuesAreCaseInsensitive()
+    public void CommentsAndTrailingCommasAreAllowed()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nXAML_Formatter_Wrap_Mode = None\nXAML_FORMATTER_DIALECT = MAUI11\n");
-
-        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
-
-        Assert.Equal(WrapMode.None, result.Options?.WrapMode);
-        Assert.Equal(XamlDialect.Maui11, result.Options?.Dialect);
-    }
-
-    [Fact]
-    public void OtherToolKeysAreIgnored()
-    {
-        using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nend_of_line = lf\ndotnet_style_qualification_for_field = true\n");
+        temp.Write(ConfigurationKeys.FileName, "﻿{\n  // comment\n  \"indentSize\": 2,\n}\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
         Assert.Empty(result.Diagnostics);
-        Assert.Equal(FormatterOptions.Default, result.Options);
+        Assert.Equal(2, result.Options?.IndentSize);
     }
 
     [Fact]
     public void OriginIsReported()
     {
         using var temp = new TempDirectory();
-        var config = temp.Write(".editorconfig", "root = true\n[*.xaml]\nxaml_formatter_dialect = xml\n\n[Views/*.xaml]\nxaml_formatter_dialect = maui11\n");
+        var config = temp.Write(ConfigurationKeys.FileName, "{\n  \"indentSize\": 2,\n  \"dialect\": \"maui11\"\n}\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("Views/MainPage.xaml"));
 
-        var dialect = Assert.Single(result.Values, static x => x.Key == EditorConfigKeys.Dialect);
-        Assert.Equal(new ResolvedValue(EditorConfigKeys.Dialect, "maui11", OptionOrigin.EditorConfig, config, 6), dialect);
+        var dialect = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.Dialect);
+        Assert.Equal(new ResolvedValue(ConfigurationKeys.Dialect, "maui11", OptionOrigin.File, config, 3), dialect);
     }
 
     [Theory]
-    [InlineData(EditorConfigKeys.IndentStyle, "spaces")]
-    [InlineData(EditorConfigKeys.IndentSize, "0")]
-    [InlineData(EditorConfigKeys.TabWidth, "-1")]
-    [InlineData(EditorConfigKeys.WrapMode, "groups")]
-    [InlineData(EditorConfigKeys.MaxAttributesOnOneLine, "-1")]
-    [InlineData(EditorConfigKeys.MaxAttributesOnOneLine, "2147483648")]
-    [InlineData(EditorConfigKeys.MaxAttributesPerLine, "0")]
-    [InlineData(EditorConfigKeys.MaxAttributesPerLine, "1.5")]
-    [InlineData(EditorConfigKeys.FirstAttributeOnSameLine, "yes")]
-    [InlineData(EditorConfigKeys.Dialect, "wpf")]
+    [InlineData(ConfigurationKeys.IndentStyle, "\"spaces\"")]
+    [InlineData(ConfigurationKeys.IndentStyle, "\"Space\"")]
+    [InlineData(ConfigurationKeys.IndentSize, "0")]
+    [InlineData(ConfigurationKeys.IndentSize, "\"2\"")]
+    [InlineData(ConfigurationKeys.TabWidth, "-1")]
+    [InlineData(ConfigurationKeys.WrapMode, "\"groups\"")]
+    [InlineData(ConfigurationKeys.MaxAttributesOnOneLine, "-1")]
+    [InlineData(ConfigurationKeys.MaxAttributesOnOneLine, "2147483648")]
+    [InlineData(ConfigurationKeys.MaxAttributesOnOneLine, "null")]
+    [InlineData(ConfigurationKeys.MaxAttributesPerLine, "0")]
+    [InlineData(ConfigurationKeys.MaxAttributesPerLine, "1.5")]
+    [InlineData(ConfigurationKeys.FirstAttributeOnSameLine, "\"true\"")]
+    [InlineData(ConfigurationKeys.AttributeIndent, "\"column\"")]
+    [InlineData(ConfigurationKeys.Dialect, "\"wpf\"")]
+    [InlineData(ConfigurationKeys.Dialect, "{}")]
+    [InlineData(ConfigurationKeys.Exclude, "\"obj\"")]
+    [InlineData(ConfigurationKeys.Exclude, "[1]")]
+    [InlineData(ConfigurationKeys.Exclude, "[\"\"]")]
+    [InlineData(ConfigurationKeys.Schema, "1")]
     public void InvalidValueIsConfigurationError(string key, string value)
     {
         using var temp = new TempDirectory();
-        var config = temp.Write(".editorconfig", $"root = true\n\n[*.xaml]\n{key} = {value}\n");
+        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  \"indentSize\": 4,\n  \"{key}\": {value}\n}}\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
@@ -185,50 +139,48 @@ public sealed class OptionsResolverTests
         Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Null(diagnostic.Line);
-        Assert.Equal(new DiagnosticLocation(config, 4, null), diagnostic.Location);
+        Assert.Equal(new DiagnosticLocation(config, 3, null), diagnostic.Location);
         Assert.Contains(key, diagnostic.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void UnknownKeyIsConfigurationError()
+    [Theory]
+    [InlineData("{\n  \"wrap\": \"none\"\n}", 2)]
+    [InlineData("{\n  \"indentSize\": 2,\n  \"indentSize\": 3\n}", 3)]
+    [InlineData("{\n  \"indentSize\": 2\n  \"tabWidth\": 3\n}", 3)]
+    [InlineData("[]", 1)]
+    [InlineData("{}\n{}", 2)]
+    public void InvalidFileIsConfigurationError(string content, int line)
     {
         using var temp = new TempDirectory();
-        var config = temp.Write(".editorconfig", "root = true\n[*.xaml]\nxaml_formatter_wrap = none\n");
+        var config = temp.Write(ConfigurationKeys.FileName, content);
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
         Assert.Null(result.Options);
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
-        Assert.Equal(new DiagnosticLocation(config, 3, null), diagnostic.Location);
+        Assert.Equal(new DiagnosticLocation(config, line, null), diagnostic.Location);
     }
 
     [Fact]
     public void ExplicitValuesWin()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nxaml_formatter_dialect = xml\nindent_size = 2\n");
-        var overrides = new Dictionary<string, string>
-        {
-            [EditorConfigKeys.Dialect] = "maui11",
-            [EditorConfigKeys.IndentSize] = "unset"
-        };
+        temp.Write(ConfigurationKeys.FileName, """{ "dialect": "xml" }""");
 
-        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"), overrides);
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"), new Dictionary<string, string> { [ConfigurationKeys.Dialect] = "maui11" });
 
         Assert.Equal(XamlDialect.Maui11, result.Options?.Dialect);
-        Assert.Equal(4, result.Options?.IndentSize);
-        var dialect = Assert.Single(result.Values, static x => x.Key == EditorConfigKeys.Dialect);
-        Assert.Equal(new ResolvedValue(EditorConfigKeys.Dialect, "maui11", OptionOrigin.Explicit, null, null), dialect);
+        var dialect = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.Dialect);
+        Assert.Equal(new ResolvedValue(ConfigurationKeys.Dialect, "maui11", OptionOrigin.Explicit, null, null), dialect);
     }
 
     [Theory]
-    [InlineData(EditorConfigKeys.Dialect, "wpf")]
-    [InlineData("xaml_formatter_unknown", "1")]
+    [InlineData(ConfigurationKeys.Dialect, "wpf")]
+    [InlineData("unknown", "1")]
     public void InvalidExplicitValueIsArgumentError(string key, string value)
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"), new Dictionary<string, string> { [key] = value });
 
@@ -238,15 +190,33 @@ public sealed class OptionsResolverTests
         Assert.Null(diagnostic.Location);
     }
 
+    [Theory]
+    [InlineData("Generated/Page.xaml", true)]
+    [InlineData("Views/Generated/Page.xaml", true)]
+    [InlineData("Views/Page.g.xaml", true)]
+    [InlineData("Legacy/Old/Page.xaml", true)]
+    [InlineData("Views/Legacy/Old/Page.xaml", false)]
+    [InlineData("Views/Page.xaml", false)]
+    public void ExcludeIsRelativeToConfigurationFile(string relativePath, bool excluded)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "exclude": [ "Generated", "**/*.g.xaml", "Legacy/Old" ] }""");
+
+        var result = OptionsResolver.Resolve(temp.Combine(relativePath));
+
+        Assert.Equal(excluded, result.IsExcluded);
+        Assert.Equal(["Generated", "**/*.g.xaml", "Legacy/Old"], result.Exclude);
+    }
+
     [Fact]
     public void ChangedSettingsAreReflected()
     {
         using var temp = new TempDirectory();
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nindent_size = 2\n");
+        temp.Write(ConfigurationKeys.FileName, """{ "indentSize": 2 }""");
         var file = temp.Combine("MainPage.xaml");
 
         var first = OptionsResolver.Resolve(file);
-        temp.Write(".editorconfig", "root = true\n[*.xaml]\nindent_size = 6\n");
+        temp.Write(ConfigurationKeys.FileName, """{ "indentSize": 6 }""");
         var second = OptionsResolver.Resolve(file);
 
         Assert.Equal(2, first.Options?.IndentSize);

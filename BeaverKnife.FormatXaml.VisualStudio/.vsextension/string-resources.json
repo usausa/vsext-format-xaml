@@ -1,3 +1,8 @@
 {
-  "BeaverKnife.FormatXaml.VisualStudio.Documents.ShowLogCommand.DisplayName": "Format XAML Log"
+  "BeaverKnife.FormatXaml.VisualStudio.Commands.FormatDocumentCommand.DisplayName": "Format XAML Document",
+  "BeaverKnife.FormatXaml.VisualStudio.Settings.Category.DisplayName": "Format XAML",
+  "BeaverKnife.FormatXaml.VisualStudio.Settings.FormatOnSave.DisplayName": "Format on save",
+  "BeaverKnife.FormatXaml.VisualStudio.Settings.FormatOnSave.Description": "Format .xaml and .axaml files when they are saved.",
+  "BeaverKnife.FormatXaml.VisualStudio.Settings.SaveTimeout.DisplayName": "Save timeout (ms)",
+  "BeaverKnife.FormatXaml.VisualStudio.Settings.SaveTimeout.Description": "Skip formatting on save when it takes longer than this time."
 }

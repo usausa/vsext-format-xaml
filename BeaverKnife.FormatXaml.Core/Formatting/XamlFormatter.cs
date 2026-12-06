@@ -11,7 +11,7 @@ public static class XamlFormatter
     public const int MaxSourceLength = 16 * 1024 * 1024;
 
     private const string DialectRequiredMessage =
-        "Undeclared namespace prefix. Set 'xaml_formatter_dialect = maui11' in .editorconfig or '--dialect maui11' for MAUI 11 implicit namespaces.";
+        "Undeclared namespace prefix. Set \"dialect\": \"maui11\" in .format-xaml.json or '--dialect maui11' for MAUI 11 implicit namespaces.";
 
     public static FormatResult Format(string source, FormatterOptions options, CancellationToken cancellationToken)
     {

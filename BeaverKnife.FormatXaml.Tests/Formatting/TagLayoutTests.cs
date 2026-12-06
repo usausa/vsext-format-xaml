@@ -4,6 +4,58 @@ using BeaverKnife.FormatXaml.Core.Options;
 
 public sealed class TagLayoutTests
 {
+    private static readonly FormatterOptions IndentOptions = FormatterOptions.Default with { AttributeIndent = AttributeIndent.Indent };
+
+    [Fact]
+    public void AttributesAreAlignedByDefault()
+    {
+        Assert.Equal(
+            "<Window>\n    <Grid A=\"1\"\n          B=\"2\"\n          C=\"3\" />\n</Window>",
+            Format("<Window>\n    <Grid A=\"1\" B=\"2\" C=\"3\" />\n</Window>", FormatterOptions.Default));
+    }
+
+    [Fact]
+    public void AlignedAttributesAreKept()
+    {
+        const string source = "<Window xmlns=\"a\"\n        xmlns:x=\"b\"\n        x:Class=\"c\">\n    <x:Grid A=\"1\"\n            B=\"2\"\n            C=\"3\" />\n</Window>";
+
+        Assert.Equal(source, Format(source, FormatterOptions.Default));
+    }
+
+    [Fact]
+    public void AlignmentKeepsTabs()
+    {
+        Assert.Equal(
+            "\t<Grid A=\"1\"\n\t      B=\"2\"\n\t      C=\"3\" />",
+            Format("\t<Grid A=\"1\" B=\"2\" C=\"3\" />", FormatterOptions.Default with { IndentStyle = IndentStyle.Tab }));
+    }
+
+    [Fact]
+    public void AlignmentUsesFormattedTextBeforeElement()
+    {
+        Assert.Equal(
+            "<Window><Grid A=\"1\" /><Grid A=\"1\"\n                            B=\"2\"\n                            C=\"3\" /></Window>",
+            Format("<Window   ><Grid   A=\"1\"/><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", FormatterOptions.Default));
+    }
+
+    [Fact]
+    public void AlignmentFollowsWrappedPreviousElement()
+    {
+        Assert.Equal(
+            "<A X=\"1\"\n   Y=\"2\"\n   Z=\"3\"><B P=\"1\"\n            Q=\"2\"\n            R=\"3\" /></A>",
+            Format("<A X=\"1\" Y=\"2\" Z=\"3\"><B P=\"1\" Q=\"2\" R=\"3\" /></A>", FormatterOptions.Default));
+    }
+
+    [Theory]
+    [InlineData(true, "<Grid A=\"1\"\n      B=\"2\" C=\"3\"\n      D=\"4\" />")]
+    [InlineData(false, "<Grid\n    A=\"1\" B=\"2\"\n    C=\"3\" D=\"4\" />")]
+    public void AlignmentWithAttributesPerLine(bool firstOnSameLine, string expected)
+    {
+        var options = FormatterOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
+
+        Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
+    }
+
     [Theory]
     [InlineData("<Grid   Width=\"1\"\n   Height=\"2\"   />", "<Grid Width=\"1\" Height=\"2\" />")]
     [InlineData("<Grid/>", "<Grid />")]
@@ -14,7 +66,7 @@ public sealed class TagLayoutTests
     [InlineData("<Grid Tag=\"a>b\"   Name=\"c/>d\"   />", "<Grid Tag=\"a>b\" Name=\"c/>d\" />")]
     public void AttributesWithinLimitAreJoined(string source, string expected)
     {
-        Assert.Equal(expected, Format(source, FormatterOptions.Default));
+        Assert.Equal(expected, Format(source, IndentOptions));
     }
 
     [Fact]
@@ -22,7 +74,7 @@ public sealed class TagLayoutTests
     {
         Assert.Equal(
             "<Grid A=\"1\"\n    B=\"2\"\n    C=\"3\" />",
-            Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", FormatterOptions.Default));
+            Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", IndentOptions));
     }
 
     [Fact]
@@ -30,7 +82,7 @@ public sealed class TagLayoutTests
     {
         Assert.Equal(
             "<Window>\n  <Grid A=\"1\"\n      B=\"2\"\n      C=\"3\" />\n</Window>",
-            Format("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\" />\n</Window>", FormatterOptions.Default));
+            Format("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\" />\n</Window>", IndentOptions));
     }
 
     [Fact]
@@ -38,13 +90,13 @@ public sealed class TagLayoutTests
     {
         Assert.Equal(
             "  <Window><Grid A=\"1\"\n      B=\"2\"\n      C=\"3\" /></Window>",
-            Format("  <Window><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", FormatterOptions.Default));
+            Format("  <Window><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", IndentOptions));
     }
 
     [Fact]
     public void FirstAttributeOnNextLine()
     {
-        var options = FormatterOptions.Default with { FirstAttributeOnSameLine = false };
+        var options = IndentOptions with { FirstAttributeOnSameLine = false };
 
         Assert.Equal(
             "<Grid\n    A=\"1\"\n    B=\"2\"\n    C=\"3\" />",
@@ -56,7 +108,7 @@ public sealed class TagLayoutTests
     [InlineData(false, "<Grid\n    A=\"1\" B=\"2\"\n    C=\"3\" D=\"4\"\n    E=\"5\" />")]
     public void MaxAttributesPerLine(bool firstOnSameLine, string expected)
     {
-        var options = FormatterOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
+        var options = IndentOptions with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" E=\"5\" />", options));
     }
@@ -66,7 +118,7 @@ public sealed class TagLayoutTests
     [InlineData(false, "<Grid\n    A=\"1\" B=\"2\" C=\"3\" D=\"4\" />")]
     public void UnlimitedAttributesPerLine(bool firstOnSameLine, string expected)
     {
-        var options = FormatterOptions.Default with { MaxAttributesPerLine = null, FirstAttributeOnSameLine = firstOnSameLine };
+        var options = IndentOptions with { MaxAttributesPerLine = null, FirstAttributeOnSameLine = firstOnSameLine };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
     }
@@ -76,7 +128,7 @@ public sealed class TagLayoutTests
     [InlineData(false, "<Grid\n    A=\"1\" />")]
     public void ZeroAttributesOnOneLineWrapsEveryTag(bool firstOnSameLine, string expected)
     {
-        var options = FormatterOptions.Default with { MaxAttributesOnOneLine = 0, FirstAttributeOnSameLine = firstOnSameLine };
+        var options = IndentOptions with { MaxAttributesOnOneLine = 0, FirstAttributeOnSameLine = firstOnSameLine };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" />", options));
     }
@@ -84,7 +136,7 @@ public sealed class TagLayoutTests
     [Fact]
     public void NoneModeJoinsAttributes()
     {
-        var options = FormatterOptions.Default with { WrapMode = WrapMode.None };
+        var options = IndentOptions with { WrapMode = WrapMode.None };
 
         Assert.Equal(
             "<Grid A=\"1\" B=\"2\" C=\"3\" />",
@@ -94,7 +146,7 @@ public sealed class TagLayoutTests
     [Fact]
     public void TabIndent()
     {
-        var options = FormatterOptions.Default with { IndentStyle = IndentStyle.Tab };
+        var options = IndentOptions with { IndentStyle = IndentStyle.Tab };
 
         Assert.Equal(
             "<Window>\n\t<Grid A=\"1\"\n\t\tB=\"2\"\n\t\tC=\"3\" />\n</Window>",
@@ -104,7 +156,7 @@ public sealed class TagLayoutTests
     [Fact]
     public void IndentSize()
     {
-        var options = FormatterOptions.Default with { IndentSize = 2 };
+        var options = IndentOptions with { IndentSize = 2 };
 
         Assert.Equal(
             "<Grid A=\"1\"\n  B=\"2\"\n  C=\"3\" />",
@@ -116,7 +168,7 @@ public sealed class TagLayoutTests
     {
         Assert.Equal(
             "<Grid A=\"x\n  y\"\n    B=\"2\"\n    C=\"3\" />",
-            Format("<Grid A=\"x\n  y\" B=\"2\" C=\"3\" />", FormatterOptions.Default));
+            Format("<Grid A=\"x\n  y\" B=\"2\" C=\"3\" />", IndentOptions));
     }
 
     [Theory]
@@ -127,7 +179,7 @@ public sealed class TagLayoutTests
     [InlineData("<Grid A=\"1\" B=\"2\" C=\"3\" />", "<Grid A=\"1\"\n    B=\"2\"\n    C=\"3\" />")]
     public void LineBreakFollowsInput(string source, string expected)
     {
-        Assert.Equal(expected, Format(source, FormatterOptions.Default));
+        Assert.Equal(expected, Format(source, IndentOptions));
     }
 
     [Theory]
@@ -135,7 +187,7 @@ public sealed class TagLayoutTests
     [InlineData("<Window xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Code  ><![CDATA[ <Grid   A=\"1\"/> ]]></x:Code></Window>")]
     public void ProtectedTagsAreUnchanged(string source)
     {
-        Assert.Equal(source, Format(source, FormatterOptions.Default));
+        Assert.Equal(source, Format(source, IndentOptions));
     }
 
     [Fact]
@@ -143,7 +195,7 @@ public sealed class TagLayoutTests
     {
         const string source = "<Window>  text  <!--  <Grid   A=\"1\"/>  -->  <?pi   x ?>  </Window  >";
 
-        Assert.Equal(source, Format(source, FormatterOptions.Default));
+        Assert.Equal(source, Format(source, IndentOptions));
     }
 
     [Fact]
@@ -151,9 +203,9 @@ public sealed class TagLayoutTests
     {
         var token = TestContext.Current.CancellationToken;
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { MaxAttributesOnOneLine = -1 }, token));
-        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { MaxAttributesPerLine = 0 }, token));
-        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { IndentSize = 0 }, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { MaxAttributesOnOneLine = -1 }, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { MaxAttributesPerLine = 0 }, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { IndentSize = 0 }, token));
     }
 
     private static string Format(string source, FormatterOptions options)

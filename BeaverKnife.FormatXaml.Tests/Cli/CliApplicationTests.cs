@@ -1,0 +1,356 @@
+namespace BeaverKnife.FormatXaml.Core.Cli;
+
+using System.Text;
+using System.Text.Json;
+
+using BeaverKnife.FormatXaml.Core.Configuration;
+
+public sealed class CliApplicationTests
+{
+    private const string Formatted = "<Grid A=\"1\" B=\"2\" />\n";
+
+    private const string Unformatted = "<Grid   A=\"1\"\n   B=\"2\"/>\n";
+
+    private const string Invalid = "<Grid>\n";
+
+    [Fact]
+    public async Task CheckReturnsZeroWhenFormatted()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", Formatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", ".");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("1 files: 1 unchanged", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CheckReturnsOneWhenFormattingIsNeeded()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.Write("MainPage.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("MainPage.xaml: needs formatting", result.Output, StringComparison.Ordinal);
+        Assert.Equal(Unformatted, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task DryRunDoesNotWrite()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.Write("MainPage.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--dry-run");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(Unformatted, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task WriteFormatsFiles()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.Write("MainPage.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--write");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("MainPage.xaml: formatted", result.Output, StringComparison.Ordinal);
+        Assert.Equal(Formatted, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+        Assert.Equal(0, (await CliRunner.RunAsync(temp.Path, "check")).ExitCode);
+    }
+
+    [Fact]
+    public async Task WritePreservesByteOrderMarkAndLineBreaks()
+    {
+        using var temp = new TempDirectory();
+        var bom = new byte[] { 0xEF, 0xBB, 0xBF };
+        var path = temp.WriteBytes("MainPage.xaml", [.. bom, .. "<Grid   A=\"1\"/>\r\n<!-- a -->\n"u8]);
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--write");
+
+        Assert.Equal(0, result.ExitCode);
+        var actual = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
+        byte[] expected = [.. bom, .. "<Grid A=\"1\" />\r\n<!-- a -->\n"u8];
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task WriteContinuesAfterFailure()
+    {
+        using var temp = new TempDirectory();
+        var invalid = temp.Write("A.xaml", Invalid);
+        var valid = temp.Write("B.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--write");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("A.xaml(", result.Output, StringComparison.Ordinal);
+        Assert.Equal(Invalid, await File.ReadAllTextAsync(invalid, TestContext.Current.CancellationToken));
+        Assert.Equal(Formatted, await File.ReadAllTextAsync(valid, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ErrorTakesPriorityOverDifferences()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("A.xaml", Invalid);
+        temp.Write("B.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check");
+
+        Assert.Equal(2, result.ExitCode);
+    }
+
+    [Fact]
+    public async Task JsonEditsReproduceFormattedText()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("Views/MainPage.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "--format", "json");
+
+        Assert.Equal(1, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(1, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal("check", root.GetProperty("command").GetString());
+        var file = root.GetProperty("files")[0];
+        Assert.Equal("Views/MainPage.xaml", file.GetProperty("path").GetString());
+        Assert.Equal("xml", file.GetProperty("dialect").GetString());
+        Assert.Equal("needs_formatting", file.GetProperty("status").GetString());
+        Assert.StartsWith("sha256:", file.GetProperty("sourceTextHash").GetString(), StringComparison.Ordinal);
+        var builder = new StringBuilder(Unformatted);
+        foreach (var edit in file.GetProperty("edits").EnumerateArray().Reverse())
+        {
+            builder.Remove(edit.GetProperty("offset").GetInt32(), edit.GetProperty("length").GetInt32());
+            builder.Insert(edit.GetProperty("offset").GetInt32(), edit.GetProperty("replacement").GetString());
+        }
+
+        Assert.Equal(Formatted, builder.ToString());
+        Assert.Equal(1, root.GetProperty("summary").GetProperty("needsFormatting").GetInt32());
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public async Task JsonReportsFileDiagnostics()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", Invalid);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "--format", "json");
+
+        Assert.Equal(2, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var file = document.RootElement.GetProperty("files")[0];
+        Assert.Equal("error", file.GetProperty("status").GetString());
+        Assert.Equal("XAMLFORMAT100", file.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+        Assert.Equal(0, file.GetProperty("edits").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task DiffShowsChanges()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", "<Window>\n<Grid   A=\"1\"/>\n</Window>\n");
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--dry-run", "--format", "diff");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "--- a/MainPage.xaml\n+++ b/MainPage.xaml\n@@ -1,3 +1,3 @@\n <Window>\n-<Grid   A=\"1\"/>\n+<Grid A=\"1\" />\n </Window>\n",
+            result.Output);
+    }
+
+    [Fact]
+    public async Task DiffMarksMissingFinalLineBreak()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", "<Grid   A=\"1\"/>");
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--dry-run", "--format", "diff");
+
+        Assert.Equal(
+            "--- a/MainPage.xaml\n+++ b/MainPage.xaml\n@@ -1,1 +1,1 @@\n-<Grid   A=\"1\"/>\n\\ No newline at end of file\n+<Grid A=\"1\" />\n\\ No newline at end of file\n",
+            result.Output);
+    }
+
+    [Fact]
+    public async Task StdinIsChecked()
+    {
+        using var temp = new TempDirectory();
+
+        var result = await CliRunner.RunAsync(temp.Path, Encoding.UTF8.GetBytes(Unformatted), TestContext.Current.CancellationToken, "check", "-", "--stdin-filename", "Views/MainPage.xaml");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Views/MainPage.xaml: needs formatting", result.Output, StringComparison.Ordinal);
+        Assert.False(File.Exists(temp.Combine("Views/MainPage.xaml")));
+    }
+
+    [Fact]
+    public async Task DialectOptionOverridesConfiguration()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", "<ContentPage x:Name=\"Page\" />\n");
+
+        var xml = await CliRunner.RunAsync(temp.Path, "check");
+        var maui = await CliRunner.RunAsync(temp.Path, "check", "--dialect", "maui11");
+
+        Assert.Equal(2, xml.ExitCode);
+        Assert.Equal(0, maui.ExitCode);
+    }
+
+    [Fact]
+    public async Task NoTargetIsError()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("Readme.txt", "text");
+
+        var result = await CliRunner.RunAsync(temp.Path, "check");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("XAMLFORMAT401", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MissingPathIsError()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", Formatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "MainPage.xaml", "Missing.xaml");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Missing.xaml: error XAMLFORMAT401", result.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("format")]
+    [InlineData("format --dry-run --write")]
+    [InlineData("check --write")]
+    [InlineData("check --format diff")]
+    [InlineData("format --write --format diff")]
+    [InlineData("check -")]
+    [InlineData("check - MainPage.xaml --stdin-filename MainPage.xaml")]
+    [InlineData("format - --write --stdin-filename MainPage.xaml")]
+    [InlineData("check MainPage.xaml --stdin-filename MainPage.xaml")]
+    [InlineData("check --format xml")]
+    [InlineData("check --dialect wpf")]
+    [InlineData("unknown")]
+    public async Task InvalidArgumentsReturnTwo(string arguments)
+    {
+        using var temp = new TempDirectory();
+        var path = temp.Write("MainPage.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, arguments.Split(' '));
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("XAMLFORMAT400", result.Error, StringComparison.Ordinal);
+        Assert.Equal(Unformatted, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task InvalidArgumentsAreReportedAsJson()
+    {
+        using var temp = new TempDirectory();
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--format", "json");
+
+        Assert.Equal(2, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        Assert.Equal("format", document.RootElement.GetProperty("command").GetString());
+        Assert.Equal("XAMLFORMAT400", document.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+        Assert.Empty(result.Error);
+    }
+
+    [Fact]
+    public async Task CancellationReturns130()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", Unformatted);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var result = await CliRunner.RunAsync(temp.Path, null, cancellation.Token, "format", "--write");
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(Unformatted, await File.ReadAllTextAsync(temp.Combine("MainPage.xaml"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ExcludedFilesAreSkipped()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "exclude": [ "Generated" ] }""");
+        temp.Write("MainPage.xaml", Formatted);
+        var excluded = temp.Write("Generated/Page.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--write");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("1 files: 1 unchanged", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("warning", result.Output, StringComparison.Ordinal);
+        Assert.Equal(Unformatted, await File.ReadAllTextAsync(excluded, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ExcludedExplicitFileIsReported()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "exclude": [ "Generated" ] }""");
+        temp.Write("Generated/Page.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "Generated/Page.xaml");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("warning XAMLFORMAT401: The file is excluded by .format-xaml.json.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ConfigShowReportsOrigins()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, "{\n  \"indentSize\": 2,\n  \"exclude\": [ \"Generated\" ]\n}\n");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "show", "Generated/Page.xaml", "--dialect", "maui11", "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        Assert.Equal(ConfigurationKeys.FileName, document.RootElement.GetProperty("configurationPath").GetString());
+        Assert.True(document.RootElement.GetProperty("excluded").GetBoolean());
+        var values = document.RootElement.GetProperty("values").EnumerateArray().ToDictionary(static x => x.GetProperty("key").GetString()!);
+        Assert.Equal("file", values[ConfigurationKeys.IndentSize].GetProperty("origin").GetString());
+        Assert.Equal(ConfigurationKeys.FileName, values[ConfigurationKeys.IndentSize].GetProperty("path").GetString());
+        Assert.Equal(2, values[ConfigurationKeys.IndentSize].GetProperty("line").GetInt32());
+        Assert.Equal("[Generated]", values[ConfigurationKeys.Exclude].GetProperty("value").GetString());
+        Assert.Equal("explicit", values[ConfigurationKeys.Dialect].GetProperty("origin").GetString());
+        Assert.Equal("default", values[ConfigurationKeys.WrapMode].GetProperty("origin").GetString());
+    }
+
+    [Fact]
+    public async Task ConfigShowReportsInvalidConfiguration()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "indentSize": "zero" }""");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "show", "MainPage.xaml");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("XAMLFORMAT200", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VersionIsPrinted()
+    {
+        using var temp = new TempDirectory();
+
+        var result = await CliRunner.RunAsync(temp.Path, "--version");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain("+", result.Output, StringComparison.Ordinal);
+    }
+}

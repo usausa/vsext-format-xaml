@@ -1,0 +1,96 @@
+namespace BeaverKnife.FormatXaml.Tools.Reports;
+
+using System.Globalization;
+
+using BeaverKnife.FormatXaml.Core.Configuration;
+using BeaverKnife.FormatXaml.Core.Diagnostics;
+
+internal static class TextReportWriter
+{
+    public static void Write(TextWriter writer, CliResult result)
+    {
+        foreach (var file in result.Files)
+        {
+            switch (file.Status)
+            {
+                case FileStatus.NeedsFormatting:
+                    writer.WriteLine(file.Path + ": needs formatting");
+                    break;
+                case FileStatus.Formatted:
+                    writer.WriteLine(file.Path + ": formatted");
+                    break;
+                case FileStatus.Error:
+                    WriteDiagnostics(writer, file.Diagnostics, file.Path);
+                    break;
+            }
+        }
+
+        WriteDiagnostics(writer, result.Diagnostics, null);
+        writer.WriteLine(String.Format(
+            CultureInfo.InvariantCulture,
+            "{0} files: {1} unchanged, {2} need formatting, {3} formatted, {4} errors",
+            result.Files.Count,
+            result.Count(FileStatus.Unchanged),
+            result.Count(FileStatus.NeedsFormatting),
+            result.Count(FileStatus.Formatted),
+            result.Count(FileStatus.Error)));
+    }
+
+    public static void WriteErrors(TextWriter writer, CliResult result)
+    {
+        foreach (var file in result.Files.Where(static x => x.Status == FileStatus.Error))
+        {
+            WriteDiagnostics(writer, file.Diagnostics, file.Path);
+        }
+
+        WriteDiagnostics(writer, result.Diagnostics, null);
+    }
+
+    public static void WriteConfiguration(TextWriter writer, ResolvedConfiguration? configuration, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        if (configuration is not null)
+        {
+            writer.WriteLine("configuration = " + (configuration.ConfigurationPath ?? "(none)"));
+            foreach (var value in configuration.Values)
+            {
+                var source = value.Origin switch
+                {
+                    OptionOrigin.File => String.Format(CultureInfo.InvariantCulture, "file {0}:{1}", value.Path, value.Line),
+                    OptionOrigin.Explicit => "explicit",
+                    _ => "default"
+                };
+                writer.WriteLine(value.Key + " = " + value.Value + " (" + source + ")");
+            }
+
+            writer.WriteLine("excluded = " + (configuration.IsExcluded ? "true" : "false"));
+        }
+
+        WriteDiagnostics(writer, diagnostics, null);
+    }
+
+    public static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path)
+    {
+        foreach (var diagnostic in diagnostics)
+        {
+            var location = diagnostic.Location is { } explicitLocation
+                ? FormatLocation(explicitLocation.Path, explicitLocation.Line, explicitLocation.Column)
+                : path is not null
+                    ? FormatLocation(path, diagnostic.Line, diagnostic.Column)
+                    : null;
+            var severity = JsonReportWriter.ToName(diagnostic.Severity);
+            writer.WriteLine((location is null ? string.Empty : location + ": ") + severity + " " + diagnostic.Code + ": " + diagnostic.Message);
+        }
+    }
+
+    private static string FormatLocation(string path, int? line, int? column)
+    {
+        if (line is null)
+        {
+            return path;
+        }
+
+        return column is null
+            ? String.Format(CultureInfo.InvariantCulture, "{0}({1})", path, line)
+            : String.Format(CultureInfo.InvariantCulture, "{0}({1},{2})", path, line, column);
+    }
+}

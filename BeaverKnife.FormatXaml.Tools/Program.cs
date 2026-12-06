@@ -1,8 +1,22 @@
-if (args is ["--version"])
-{
-    Console.WriteLine(typeof(Program).Assembly.GetName().Version);
-    return 0;
-}
+using System.Text;
 
-Console.Error.WriteLine("Format XAML is not implemented yet.");
-return 2;
+using BeaverKnife.FormatXaml.Tools.Commands;
+
+var encoding = new UTF8Encoding(false);
+Console.OutputEncoding = encoding;
+
+using var cancellation = new ConsoleCancellation();
+
+var environment = new CliEnvironment(
+    Console.Out,
+    Console.Error,
+    Directory.GetCurrentDirectory(),
+    static () =>
+    {
+        using var input = Console.OpenStandardInput();
+        using var buffer = new MemoryStream();
+        input.CopyTo(buffer);
+        return buffer.ToArray();
+    });
+
+return await new CliApplication(environment).RunAsync(args, cancellation.Token).ConfigureAwait(false);

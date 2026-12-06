@@ -1,49 +1,57 @@
 namespace BeaverKnife.FormatXaml.VisualStudio.Documents;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 
-using BeaverKnife.FormatXaml.VisualStudio.Resources;
+using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.VisualStudio.Diagnostics;
+using BeaverKnife.FormatXaml.VisualStudio.Formatting;
+using BeaverKnife.FormatXaml.VisualStudio.Settings;
 
 using Microsoft.VisualStudio.Extensibility;
-using Microsoft.VisualStudio.Extensibility.Documents;
-using Microsoft.VisualStudio.Extensibility.Editor;
 using Microsoft.VisualStudio.RpcContracts.Documents;
 
 public sealed class SaveFormattingListener : IDocumentEventsListener
 {
-    private static readonly TimeSpan HandlerTimeout = TimeSpan.FromSeconds(3);
-
-    private static readonly string LogPath = Path.Combine(Path.GetTempPath(), "BeaverKnife.FormatXaml", "poc.log");
+    private const string Trigger = "Save";
 
     private readonly VisualStudioExtensibility extensibility;
 
+    private readonly DocumentFormatter formatter;
+
+    private readonly OutputLog log;
+
+    private readonly ConcurrentDictionary<string, bool> running = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly Lock sync = new();
 
-    private readonly StreamWriter fileWriter;
-
-    private readonly TextWriter fileLog;
+    private readonly List<IDisposable> subscriptions = [];
 
     private Task? initializeTask;
 
-    private IDisposable? subscription;
+    private bool enabled = true;
 
-    private OutputChannel? output;
+    private int saveTimeout = FormatXamlSettings.DefaultSaveTimeout;
 
-    public SaveFormattingListener(VisualStudioExtensibility extensibility)
+    public SaveFormattingListener(VisualStudioExtensibility extensibility, DocumentFormatter formatter, OutputLog log)
     {
         this.extensibility = extensibility;
-        Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-        fileWriter = new StreamWriter(new FileStream(LogPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite));
-        fileLog = TextWriter.Synchronized(fileWriter);
+        this.formatter = formatter;
+        this.log = log;
     }
 
     public void Dispose()
     {
-        subscription?.Dispose();
-        output?.Dispose();
-        fileLog.Dispose();
-        fileWriter.Dispose();
+        lock (sync)
+        {
+            foreach (var subscription in subscriptions)
+            {
+                subscription.Dispose();
+            }
+
+            subscriptions.Clear();
+        }
     }
 
     public Task EnsureSubscribedAsync()
@@ -54,144 +62,89 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         }
     }
 
-    public async Task LogAsync(string message)
+    public async Task SavingAsync(DocumentEventArgs e, CancellationToken token)
     {
-        await EnsureSubscribedAsync().ConfigureAwait(false);
-        await WriteLogAsync(message).ConfigureAwait(false);
-    }
-
-    private async Task SubscribeAsync()
-    {
-        output = await extensibility.Views().Output.CreateOutputChannelAsync(Strings.OutputChannelName, CancellationToken.None).ConfigureAwait(false);
-        subscription = await extensibility.Documents().SubscribeAsync(this, @"\.a?xaml(\?|$)", CancellationToken.None).ConfigureAwait(false);
-        await WriteLogAsync("Subscribed").ConfigureAwait(false);
-    }
-
-    public Task SavingAsync(DocumentEventArgs e, CancellationToken token) => HandleAsync("Saving", e, SavingCoreAsync, token);
-
-    public Task SavedAsync(DocumentEventArgs e, CancellationToken token) => HandleAsync("Saved", e, SavedCoreAsync, token);
-
-    public Task OpenedAsync(DocumentEventArgs e, CancellationToken token) => HandleAsync("Opened", e, null, token);
-
-    public Task ClosedAsync(DocumentEventArgs e, CancellationToken token) => HandleAsync("Closed", e, null, token);
-
-    public Task RenamedAsync(RenamedDocumentEventArgs e, CancellationToken token) => HandleAsync("Renamed", e, null, token);
-
-    public Task ShownAsync(DocumentEventArgs e, CancellationToken token) => HandleAsync("Shown", e, null, token);
-
-    public Task HiddenAsync(DocumentEventArgs e, CancellationToken token) => HandleAsync("Hidden", e, null, token);
-
-    private async Task HandleAsync(string name, DocumentEventArgs e, Func<DocumentEventArgs, CancellationToken, Task>? handler, CancellationToken token)
-    {
-        if (!IsTarget(e.Moniker))
+        if (!Volatile.Read(ref enabled) || !DocumentFormatter.IsTarget(e.Moniker))
         {
             return;
         }
 
-        await WriteLogAsync($"Event {name} {e.Moniker}").ConfigureAwait(false);
-        if (handler is null)
+        var path = DocumentFormatter.GetDisplayPath(e.Moniker);
+        if (!running.TryAdd(path, true))
         {
+            await log.WriteAsync($"{Trigger} {path}: skipped (already running)").ConfigureAwait(false);
             return;
         }
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(HandlerTimeout);
+        var stopwatch = Stopwatch.StartNew();
+        var timeout = Volatile.Read(ref saveTimeout);
+        var work = new SaveWork(path);
+        var task = Task.Run(() => RunAsync(e.Moniker, work, timeout, token), CancellationToken.None);
         try
         {
-            await handler(e, timeout.Token).ConfigureAwait(false);
+            var outcome = await task.WaitAsync(TimeSpan.FromMilliseconds(timeout), token).ConfigureAwait(false);
+            await log.WriteOutcomeAsync(Trigger, path, outcome, stopwatch.Elapsed, work.Trace).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        catch (Exception ex) when (ex is TimeoutException || (ex is OperationCanceledException && !token.IsCancellationRequested))
         {
-            await WriteLogAsync($"{name} timed out {e.Moniker}").ConfigureAwait(false);
+            work.Abandon();
+            var message = String.Format(CultureInfo.InvariantCulture, "Formatting on save exceeded {0} ms.", timeout);
+            await log.WriteOutcomeAsync(Trigger, path, FormatOutcome.Failed(DiagnosticCodes.Timeout, message), stopwatch.Elapsed, work.Trace).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await WriteLogAsync($"{name} failed {ex}").ConfigureAwait(false);
+            await log.WriteOutcomeAsync(Trigger, path, FormatOutcome.Failed(DiagnosticCodes.InternalError, ex.ToString()), stopwatch.Elapsed, work.Trace).ConfigureAwait(false);
             throw;
         }
     }
 
-    private static bool IsTarget(Uri moniker)
+    public Task SavedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+
+    public Task OpenedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+
+    public Task ClosedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+
+    public Task RenamedAsync(RenamedDocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+
+    public Task ShownAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+
+    public Task HiddenAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+
+    private async Task<FormatOutcome> RunAsync(Uri moniker, SaveWork work, int timeout, CancellationToken token)
     {
-        var path = moniker.IsAbsoluteUri ? moniker.AbsolutePath : moniker.OriginalString;
-        return path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".axaml", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private async Task SavingCoreAsync(DocumentEventArgs e, CancellationToken token)
-    {
-        var stopwatch = Stopwatch.StartNew();
-        var text = await GetTextDocumentAsync(e.Moniker, token).ConfigureAwait(false);
-        if (text is null)
+        try
         {
-            await WriteLogAsync($"Saving {e.Moniker}: document not found").ConfigureAwait(false);
-            return;
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+            cancellation.CancelAfter(timeout);
+            return await formatter.FormatAsync(moniker, null, work.Trace, cancellation.Token).ConfigureAwait(false);
         }
-
-        var source = text.Text.CopyToString();
-        if (!PocTransform.TryGetDelay(source, out var delay))
+        finally
         {
-            await WriteLogAsync($"Saving {e.Moniker}: marker not found").ConfigureAwait(false);
-            return;
-        }
-
-        var edits = PocTransform.CreateEdits(source);
-        await WriteLogAsync($"Saving {e.Moniker}: version={text.RpcContract.Version} dirty={text.IsDirty} edits={edits.Count} delay={delay}").ConfigureAwait(false);
-
-        if (delay > 0)
-        {
-            await Task.Delay(delay, token).ConfigureAwait(false);
-        }
-
-        if (edits.Count == 0)
-        {
-            return;
-        }
-
-        var response = await extensibility.Editor().EditAsync(
-            batch =>
+            running.TryRemove(work.Path, out _);
+            if (work.Complete())
             {
-                var editor = text.AsEditable(batch);
-                for (var i = edits.Count - 1; i >= 0; i--)
-                {
-                    var edit = edits[i];
-                    editor.Replace(new TextRange(text, edit.Offset, edit.Length), edit.Replacement);
-                }
-            },
-            token).ConfigureAwait(false);
-
-        await WriteLogAsync($"Edited {e.Moniker}: succeeded={response.Succeeded} message={response.Message} elapsed={stopwatch.ElapsedMilliseconds}ms").ConfigureAwait(false);
+                await log.WriteAsync(String.Format(CultureInfo.InvariantCulture, "{0} {1}: abandoned work ended {2} ms [{3}]", Trigger, work.Path, (long)work.Trace.Elapsed.TotalMilliseconds, work.Trace)).ConfigureAwait(false);
+            }
+        }
     }
 
-    private async Task SavedCoreAsync(DocumentEventArgs e, CancellationToken token)
+    private async Task SubscribeAsync()
     {
-        var text = await GetTextDocumentAsync(e.Moniker, token).ConfigureAwait(false);
-        if (text is null)
+        var settings = extensibility.Settings();
+        var enabledSubscription = await settings.SubscribeAsync(
+            FormatXamlSettings.FormatOnSave,
+            CancellationToken.None,
+            value => Volatile.Write(ref enabled, value.ValueOrDefault(true))).ConfigureAwait(false);
+        var timeoutSubscription = await settings.SubscribeAsync(
+            FormatXamlSettings.SaveTimeout,
+            CancellationToken.None,
+            value => Volatile.Write(ref saveTimeout, value.ValueOrDefault(FormatXamlSettings.DefaultSaveTimeout))).ConfigureAwait(false);
+        var documentSubscription = await extensibility.Documents().SubscribeAsync(this, @"\.a?xaml(\?|$)", CancellationToken.None).ConfigureAwait(false);
+        lock (sync)
         {
-            return;
-        }
-
-        var source = text.Text.CopyToString();
-        if (!PocTransform.TryGetDelay(source, out _))
-        {
-            return;
-        }
-
-        var disk = e.Moniker.IsFile ? await File.ReadAllTextAsync(e.Moniker.LocalPath, token).ConfigureAwait(false) : null;
-        await WriteLogAsync($"Saved {e.Moniker}: version={text.RpcContract.Version} dirty={text.IsDirty} diskMatchesBuffer={String.Equals(disk, source, StringComparison.Ordinal)}").ConfigureAwait(false);
-    }
-
-    private Task<ITextDocumentSnapshot?> GetTextDocumentAsync(Uri moniker, CancellationToken token) =>
-        extensibility.Documents().GetTextDocumentSnapshotAsync(new DocumentSnapshot(moniker, true, false, true), token);
-
-    private async Task WriteLogAsync(string message)
-    {
-        var line = $"[{DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)}] {message}";
-        await fileLog.WriteLineAsync(line).ConfigureAwait(false);
-        await fileLog.FlushAsync().ConfigureAwait(false);
-
-        if (output is not null)
-        {
-            await output.Writer.WriteLineAsync(line).ConfigureAwait(false);
+            subscriptions.Add(enabledSubscription);
+            subscriptions.Add(timeoutSubscription);
+            subscriptions.Add(documentSubscription);
         }
     }
 }

@@ -1,15 +1,15 @@
 <Window xmlns="https://github.com/avaloniaui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:Sample.ViewModels"
-    x:Class="Sample.MainWindow"
-    x:DataType="vm:MainViewModel"
-    x:CompileBindings="True">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Sample.ViewModels"
+        x:Class="Sample.MainWindow"
+        x:DataType="vm:MainViewModel"
+        x:CompileBindings="True">
     <StackPanel>
         <TextBlock Text="{CompiledBinding Name}"
-            Margin="4"
-            Foreground="{DynamicResource Accent}" />
+                   Margin="4"
+                   Foreground="{DynamicResource Accent}" />
         <TextBlock Text="{ReflectionBinding Path=Items[0].Title, Mode=OneWay}"
-            ToolTip.Tip="{}{This is literal text}"
-            Grid.Row="1" />
+                   ToolTip.Tip="{}{This is literal text}"
+                   Grid.Row="1" />
     </StackPanel>
 </Window>

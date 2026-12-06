@@ -36,8 +36,8 @@ internal static class TagLayout
     private static void AddEdits(string source, XamlToken token, FormatterOptions options, string lineBreak, string indentUnit, List<TextEdit> edits)
     {
         var attributes = token.Attributes;
-        var continuation = string.Concat(lineBreak, GetLineIndent(source, token.Range.Offset), indentUnit);
         var wrap = (options.WrapMode == WrapMode.Attributes) && (attributes.Count > options.MaxAttributesOnOneLine);
+        var continuation = wrap ? GetContinuation(source, token, options, lineBreak, indentUnit, edits) : string.Empty;
 
         var previousEnd = token.Name.End;
         for (var i = 0; i < attributes.Count; i++)
@@ -50,6 +50,62 @@ internal static class TagLayout
         var closeOffset = token.Range.End - (token.IsEmptyElement ? 2 : 1);
         AddEdit(source, previousEnd, closeOffset, token.IsEmptyElement ? Space : string.Empty, edits);
     }
+
+    private static string GetContinuation(string source, XamlToken token, FormatterOptions options, string lineBreak, string indentUnit, List<TextEdit> edits)
+    {
+        if ((options.AttributeIndent == AttributeIndent.Align) && options.FirstAttributeOnSameLine)
+        {
+            var prefix = string.Concat(GetOutputLinePrefix(source, token.Range.Offset, edits), source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), Space);
+            return string.Concat(lineBreak, ToAlignment(prefix));
+        }
+
+        return string.Concat(lineBreak, GetLineIndent(source, token.Range.Offset), indentUnit);
+    }
+
+    private static string GetOutputLinePrefix(string source, int offset, List<TextEdit> edits)
+    {
+        var parts = new List<string>();
+        var position = offset;
+        for (var i = edits.Count - 1; ; i--)
+        {
+            var segmentStart = i >= 0 ? edits[i].Offset + edits[i].Length : 0;
+            var lineBreak = source.AsSpan(segmentStart, position - segmentStart).LastIndexOfAny('\r', '\n');
+            if (lineBreak >= 0)
+            {
+                parts.Add(source[(segmentStart + lineBreak + 1)..position]);
+                break;
+            }
+
+            parts.Add(source[segmentStart..position]);
+            if (i < 0)
+            {
+                break;
+            }
+
+            var replacement = edits[i].Replacement;
+            var replacementBreak = replacement.AsSpan().LastIndexOfAny('\r', '\n');
+            if (replacementBreak >= 0)
+            {
+                parts.Add(replacement[(replacementBreak + 1)..]);
+                break;
+            }
+
+            parts.Add(replacement);
+            position = edits[i].Offset;
+        }
+
+        parts.Reverse();
+        return string.Concat(parts);
+    }
+
+    private static string ToAlignment(string prefix) =>
+        string.Create(prefix.Length, prefix, static (span, text) =>
+        {
+            for (var i = 0; i < text.Length; i++)
+            {
+                span[i] = text[i] == '\t' ? '\t' : ' ';
+            }
+        });
 
     private static string GetWrappedSeparator(int index, FormatterOptions options, string continuation)
     {

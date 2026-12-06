@@ -440,3 +440,6 @@ desktop.ini
 __*
 /artifacts/
 /Publish/
+/validation/P4/P4Validation/Cases/
+/validation/P4/Expected/
+/validation/P4/Templates/07-Large/

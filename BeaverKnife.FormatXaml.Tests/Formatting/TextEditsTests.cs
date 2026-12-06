@@ -53,6 +53,40 @@ public sealed class TextEditsTests
     }
 
     [Fact]
+    public void MergeKeepsEditsWithinLimit()
+    {
+        TextEdit[] edits = [new(0, 1, "x"), new(2, 1, "y")];
+
+        Assert.Same(edits, TextEdits.Merge("abcd", edits, 2));
+    }
+
+    [Fact]
+    public void MergeReducesEditCountWithSameResult()
+    {
+        const string source = "a b c d e f g";
+        var edits = new[]
+        {
+            new TextEdit(1, 1, "--"),
+            new TextEdit(3, 1, string.Empty),
+            new TextEdit(5, 0, "+"),
+            new TextEdit(7, 1, "  "),
+            new TextEdit(11, 1, "_")
+        };
+
+        var merged = TextEdits.Merge(source, edits, 2);
+
+        Assert.Equal(2, merged.Count);
+        Assert.True(TextEdits.IsValid(source, merged));
+        Assert.Equal(TextEdits.Apply(source, edits), TextEdits.Apply(source, merged));
+    }
+
+    [Fact]
+    public void MergeRejectsInvalidLimit()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TextEdits.Merge("abcd", [], 0));
+    }
+
+    [Fact]
     public void ApplyRejectsInvalidEdits()
     {
         Assert.Throws<ArgumentException>(() => TextEdits.Apply("abcd", [new TextEdit(5, 0, "x")]));

@@ -1,16 +1,16 @@
 <ContentPage x:Class="Sample.MainPage"
-    x:DataType="local:ViewModel"
-    xmlns:local="clr-namespace:Sample">
+             x:DataType="local:ViewModel"
+             xmlns:local="clr-namespace:Sample">
     <VerticalStackLayout>
         <Label Text="{$'{Quantity} at {UnitPrice:C2}'}"
-            FontSize="14"
-            TextColor="{AppThemeBinding Light=Black, Dark=White}" />
+               FontSize="14"
+               TextColor="{AppThemeBinding Light=Black, Dark=White}" />
         <Button Text="{helpers:DisplayHelper.GetCaption()}"
-            Clicked="{(s, e) => Count++}"
-            IsEnabled="{= MemberName}"
-            xmlns:helpers="clr-namespace:Sample.Helpers" />
+                Clicked="{(s, e) => Count++}"
+                IsEnabled="{= MemberName}"
+                xmlns:helpers="clr-namespace:Sample.Helpers" />
         <Label Grid.Row="{.Margin.Top}"
-            Text="{.Name}"
-            Tag="{myButton.(Grid.Row)}" />
+               Text="{.Name}"
+               Tag="{myButton.(Grid.Row)}" />
     </VerticalStackLayout>
 </ContentPage>

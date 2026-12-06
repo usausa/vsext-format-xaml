@@ -1,8 +1,20 @@
 {
   "profiles": {
-    "BeaverKnife.FormatXaml.Tools": {
+    "check": {
       "commandName": "Project",
-      "commandLineArgs": "--version"
+      "commandLineArgs": "check ."
+    },
+    "format --dry-run": {
+      "commandName": "Project",
+      "commandLineArgs": "format . --dry-run --format diff"
+    },
+    "check json": {
+      "commandName": "Project",
+      "commandLineArgs": "check . --format json"
+    },
+    "config show": {
+      "commandName": "Project",
+      "commandLineArgs": "config show MainWindow.xaml"
     }
   }
 }

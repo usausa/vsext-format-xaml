@@ -1,29 +1,17 @@
 namespace BeaverKnife.FormatXaml.Core.Configuration;
 
 using System.Globalization;
+using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Options;
 using BeaverKnife.FormatXaml.Core.Syntax;
 
-using EditorConfigParser = EditorConfig.Core.EditorConfigParser;
-using GlobMatcher = EditorConfig.Core.GlobMatcher;
-using GlobMatcherOptions = EditorConfig.Core.GlobMatcherOptions;
-
 public static class OptionsResolver
 {
-    private const string Unset = "unset";
+    private const string Null = "null";
 
-    private const string Tab = "tab";
-
-    private const string None = "none";
-
-    private static readonly GlobMatcherOptions GlobOptions = new()
-    {
-        MatchBase = true,
-        Dot = true,
-        AllowWindowsPaths = true
-    };
+    private const string EmptyList = "[]";
 
     private static readonly (string Name, IndentStyle Value)[] IndentStyles =
     [
@@ -35,6 +23,12 @@ public static class OptionsResolver
     [
         ("none", WrapMode.None),
         ("attributes", WrapMode.Attributes)
+    ];
+
+    private static readonly (string Name, AttributeIndent Value)[] AttributeIndents =
+    [
+        ("align", AttributeIndent.Align),
+        ("indent", AttributeIndent.Indent)
     ];
 
     private static readonly (string Name, XamlDialect Value)[] Dialects =
@@ -51,22 +45,47 @@ public static class OptionsResolver
         ("false", false)
     ];
 
+    private static readonly Dictionary<string, JsonTokenType[]> ValueKinds = new(StringComparer.Ordinal)
+    {
+        [ConfigurationKeys.IndentStyle] = [JsonTokenType.String],
+        [ConfigurationKeys.IndentSize] = [JsonTokenType.Number],
+        [ConfigurationKeys.TabWidth] = [JsonTokenType.Number],
+        [ConfigurationKeys.WrapMode] = [JsonTokenType.String],
+        [ConfigurationKeys.MaxAttributesOnOneLine] = [JsonTokenType.Number],
+        [ConfigurationKeys.MaxAttributesPerLine] = [JsonTokenType.Number, JsonTokenType.Null],
+        [ConfigurationKeys.FirstAttributeOnSameLine] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.AttributeIndent] = [JsonTokenType.String],
+        [ConfigurationKeys.Dialect] = [JsonTokenType.String]
+    };
+
     private static readonly Dictionary<string, ResolvedValue> Defaults = CreateDefaults();
 
     public static ResolvedConfiguration Resolve(string filePath, IReadOnlyDictionary<string, string>? overrides = null)
     {
-        var values = new Dictionary<string, ResolvedValue>(Defaults, StringComparer.OrdinalIgnoreCase);
+        var fullPath = Path.GetFullPath(filePath);
+        var values = new Dictionary<string, ResolvedValue>(Defaults, StringComparer.Ordinal);
         var diagnostics = new List<Diagnostic>();
+        var exclude = new List<GlobPattern>();
 
-        ApplyEditorConfig(Path.GetFullPath(filePath), values, diagnostics);
+        var configurationPath = ConfigurationFileReader.Find(fullPath);
+        if (configurationPath is not null)
+        {
+            ApplyFile(configurationPath, values, exclude, diagnostics);
+        }
+
         if (overrides is not null)
         {
             ApplyOverrides(overrides, values, diagnostics);
         }
 
         var options = CreateOptions(values, diagnostics);
-        var resolved = EditorConfigKeys.All.Select(x => values[x]).ToList();
-        return new ResolvedConfiguration(diagnostics.Count == 0 ? options : null, resolved, diagnostics);
+        var resolved = ConfigurationKeys.All.Append(ConfigurationKeys.Exclude).Select(x => values[x]).ToList();
+        return new ResolvedConfiguration(diagnostics.Count == 0 ? options : null, resolved, diagnostics)
+        {
+            ConfigurationPath = configurationPath,
+            Exclude = exclude.Select(static x => x.Pattern).ToList(),
+            IsExcluded = (configurationPath is not null) && IsExcluded(configurationPath, fullPath, exclude)
+        };
     }
 
     private static Dictionary<string, ResolvedValue> CreateDefaults()
@@ -74,46 +93,71 @@ public static class OptionsResolver
         var options = FormatterOptions.Default;
         var defaults = new (string Key, string Value)[]
         {
-            (EditorConfigKeys.IndentStyle, GetName(IndentStyles, options.IndentStyle)),
-            (EditorConfigKeys.IndentSize, FormatNumber(options.IndentSize)),
-            (EditorConfigKeys.TabWidth, FormatNumber(options.TabWidth)),
-            (EditorConfigKeys.WrapMode, GetName(WrapModes, options.WrapMode)),
-            (EditorConfigKeys.MaxAttributesOnOneLine, FormatNumber(options.MaxAttributesOnOneLine)),
-            (EditorConfigKeys.MaxAttributesPerLine, options.MaxAttributesPerLine is { } perLine ? FormatNumber(perLine) : None),
-            (EditorConfigKeys.FirstAttributeOnSameLine, GetName(Booleans, options.FirstAttributeOnSameLine)),
-            (EditorConfigKeys.Dialect, GetName(Dialects, options.Dialect))
+            (ConfigurationKeys.IndentStyle, GetName(IndentStyles, options.IndentStyle)),
+            (ConfigurationKeys.IndentSize, FormatNumber(options.IndentSize)),
+            (ConfigurationKeys.TabWidth, FormatNumber(options.TabWidth)),
+            (ConfigurationKeys.WrapMode, GetName(WrapModes, options.WrapMode)),
+            (ConfigurationKeys.MaxAttributesOnOneLine, FormatNumber(options.MaxAttributesOnOneLine)),
+            (ConfigurationKeys.MaxAttributesPerLine, options.MaxAttributesPerLine is { } perLine ? FormatNumber(perLine) : Null),
+            (ConfigurationKeys.FirstAttributeOnSameLine, GetName(Booleans, options.FirstAttributeOnSameLine)),
+            (ConfigurationKeys.AttributeIndent, GetName(AttributeIndents, options.AttributeIndent)),
+            (ConfigurationKeys.Dialect, GetName(Dialects, options.Dialect)),
+            (ConfigurationKeys.Exclude, EmptyList)
         };
 
         return defaults.ToDictionary(
             static x => x.Key,
             static x => new ResolvedValue(x.Key, x.Value, OptionOrigin.Default, null, null),
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.Ordinal);
     }
 
-    private static void ApplyEditorConfig(string filePath, Dictionary<string, ResolvedValue> values, List<Diagnostic> diagnostics)
+    private static void ApplyFile(string path, Dictionary<string, ResolvedValue> values, List<GlobPattern> exclude, List<Diagnostic> diagnostics)
     {
-        var chain = new EditorConfigParser().GetResolvedChain(filePath);
-        var lines = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var section in chain.Sections.Where(x => GlobMatcher.Create(x.Glob, GlobOptions).IsMatch(filePath)))
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in ConfigurationFileReader.Read(path, diagnostics))
         {
-            var configPath = Path.Combine(section.EditorConfigFile.Directory, section.EditorConfigFile.FileName);
-            foreach (var key in section.Keys)
+            if (!keys.Add(entry.Key))
             {
-                if (!IsTarget(key))
-                {
-                    continue;
-                }
-
-                var value = section[key];
-                var line = FindLine(GetLines(lines, configPath), key, value);
-                if (!values.ContainsKey(key))
-                {
-                    diagnostics.Add(CreateError(DiagnosticCodes.InvalidConfiguration, $"Unknown key '{key}'.", configPath, line));
-                    continue;
-                }
-
-                values[key] = IsUnset(value) ? Defaults[key] : new ResolvedValue(key, value, OptionOrigin.EditorConfig, configPath, line);
+                diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Duplicate key '{entry.Key}'.", path, entry.Line));
+                continue;
             }
+
+            if (entry.Key == ConfigurationKeys.Schema)
+            {
+                if (entry.Kind != JsonTokenType.String)
+                {
+                    diagnostics.Add(CreateInvalidValue(entry, path));
+                }
+
+                continue;
+            }
+
+            if (entry.Key == ConfigurationKeys.Exclude)
+            {
+                if ((entry.Items is not { } items) || items.Any(String.IsNullOrWhiteSpace))
+                {
+                    diagnostics.Add(CreateInvalidValue(entry, path));
+                    continue;
+                }
+
+                exclude.AddRange(items.Select(static x => new GlobPattern(x)));
+                values[entry.Key] = new ResolvedValue(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line);
+                continue;
+            }
+
+            if (!ValueKinds.TryGetValue(entry.Key, out var kinds))
+            {
+                diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Unknown key '{entry.Key}'.", path, entry.Line));
+                continue;
+            }
+
+            if (!kinds.Contains(entry.Kind))
+            {
+                diagnostics.Add(CreateInvalidValue(entry, path));
+                continue;
+            }
+
+            values[entry.Key] = new ResolvedValue(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line);
         }
     }
 
@@ -121,13 +165,13 @@ public static class OptionsResolver
     {
         foreach (var (key, value) in overrides.OrderBy(static x => x.Key, StringComparer.Ordinal))
         {
-            if (!values.ContainsKey(key))
+            if (!ValueKinds.ContainsKey(key))
             {
-                diagnostics.Add(CreateError(DiagnosticCodes.InvalidArgument, $"Unknown key '{key}'.", null, null));
+                diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidArgument, $"Unknown key '{key}'.", null, null));
                 continue;
             }
 
-            values[key] = IsUnset(value) ? Defaults[key] : new ResolvedValue(key, value, OptionOrigin.Explicit, null, null);
+            values[key] = new ResolvedValue(key, value, OptionOrigin.Explicit, null, null);
         }
     }
 
@@ -135,38 +179,49 @@ public static class OptionsResolver
     {
         var defaults = FormatterOptions.Default;
 
-        var indentSizeValue = values[EditorConfigKeys.IndentSize];
-        var useTabWidth = indentSizeValue.Value.Equals(Tab, StringComparison.OrdinalIgnoreCase);
-        var indentSize = useTabWidth ? defaults.IndentSize : ParseNumber(indentSizeValue, 1, defaults.IndentSize, diagnostics);
+        var indentSizeValue = values[ConfigurationKeys.IndentSize];
+        var indentSize = ParseNumber(indentSizeValue, 1, defaults.IndentSize, diagnostics);
 
-        var tabWidthValue = values[EditorConfigKeys.TabWidth];
-        var tabWidth = (tabWidthValue.Origin == OptionOrigin.Default) && !useTabWidth && (indentSizeValue.Origin != OptionOrigin.Default)
+        var tabWidthValue = values[ConfigurationKeys.TabWidth];
+        var tabWidth = (tabWidthValue.Origin == OptionOrigin.Default) && (indentSizeValue.Origin != OptionOrigin.Default)
             ? indentSize
             : ParseNumber(tabWidthValue, 1, defaults.TabWidth, diagnostics);
 
-        var perLineValue = values[EditorConfigKeys.MaxAttributesPerLine];
-        var maxAttributesPerLine = perLineValue.Value.Equals(None, StringComparison.OrdinalIgnoreCase)
+        var perLineValue = values[ConfigurationKeys.MaxAttributesPerLine];
+        var maxAttributesPerLine = perLineValue.Value == Null
             ? (int?)null
             : ParseNumber(perLineValue, 1, 1, diagnostics);
 
         return new FormatterOptions
         {
-            Dialect = ParseName(values[EditorConfigKeys.Dialect], Dialects, defaults.Dialect, diagnostics),
-            WrapMode = ParseName(values[EditorConfigKeys.WrapMode], WrapModes, defaults.WrapMode, diagnostics),
-            MaxAttributesOnOneLine = ParseNumber(values[EditorConfigKeys.MaxAttributesOnOneLine], 0, defaults.MaxAttributesOnOneLine, diagnostics),
+            Dialect = ParseName(values[ConfigurationKeys.Dialect], Dialects, defaults.Dialect, diagnostics),
+            WrapMode = ParseName(values[ConfigurationKeys.WrapMode], WrapModes, defaults.WrapMode, diagnostics),
+            MaxAttributesOnOneLine = ParseNumber(values[ConfigurationKeys.MaxAttributesOnOneLine], 0, defaults.MaxAttributesOnOneLine, diagnostics),
             MaxAttributesPerLine = maxAttributesPerLine,
-            FirstAttributeOnSameLine = ParseName(values[EditorConfigKeys.FirstAttributeOnSameLine], Booleans, defaults.FirstAttributeOnSameLine, diagnostics),
-            IndentStyle = ParseName(values[EditorConfigKeys.IndentStyle], IndentStyles, defaults.IndentStyle, diagnostics),
-            IndentSize = useTabWidth ? tabWidth : indentSize,
+            FirstAttributeOnSameLine = ParseName(values[ConfigurationKeys.FirstAttributeOnSameLine], Booleans, defaults.FirstAttributeOnSameLine, diagnostics),
+            AttributeIndent = ParseName(values[ConfigurationKeys.AttributeIndent], AttributeIndents, defaults.AttributeIndent, diagnostics),
+            IndentStyle = ParseName(values[ConfigurationKeys.IndentStyle], IndentStyles, defaults.IndentStyle, diagnostics),
+            IndentSize = indentSize,
             TabWidth = tabWidth
         };
+    }
+
+    private static bool IsExcluded(string configurationPath, string filePath, List<GlobPattern> exclude)
+    {
+        if (exclude.Count == 0)
+        {
+            return false;
+        }
+
+        var relativePath = Path.GetRelativePath(Path.GetDirectoryName(configurationPath)!, filePath);
+        return exclude.Any(x => x.IsMatch(relativePath));
     }
 
     private static T ParseName<T>(ResolvedValue value, IEnumerable<(string Name, T Value)> table, T fallback, List<Diagnostic> diagnostics)
     {
         foreach (var (name, result) in table)
         {
-            if (name.Equals(value.Value, StringComparison.OrdinalIgnoreCase))
+            if (name.Equals(value.Value, StringComparison.Ordinal))
             {
                 return result;
             }
@@ -190,58 +245,11 @@ public static class OptionsResolver
     private static Diagnostic CreateInvalidValue(ResolvedValue value)
     {
         var code = value.Origin == OptionOrigin.Explicit ? DiagnosticCodes.InvalidArgument : DiagnosticCodes.InvalidConfiguration;
-        return CreateError(code, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
+        return ConfigurationFileReader.CreateError(code, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
     }
 
-    private static Diagnostic CreateError(string code, string message, string? path, int? line)
-    {
-        return new Diagnostic(code, DiagnosticSeverity.Error, message, null, null, null, null)
-        {
-            Location = path is null ? null : new DiagnosticLocation(path, line, null)
-        };
-    }
-
-    private static bool IsTarget(string key) =>
-        key.StartsWith(EditorConfigKeys.Prefix, StringComparison.OrdinalIgnoreCase) ||
-        key.Equals(EditorConfigKeys.IndentStyle, StringComparison.OrdinalIgnoreCase) ||
-        key.Equals(EditorConfigKeys.IndentSize, StringComparison.OrdinalIgnoreCase) ||
-        key.Equals(EditorConfigKeys.TabWidth, StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsUnset(string value) => value.Equals(Unset, StringComparison.OrdinalIgnoreCase);
-
-    private static string[] GetLines(Dictionary<string, string[]> cache, string path)
-    {
-        if (!cache.TryGetValue(path, out var lines))
-        {
-            lines = File.ReadAllLines(path);
-            cache[path] = lines;
-        }
-
-        return lines;
-    }
-
-    private static int? FindLine(string[] lines, string key, string value)
-    {
-        int? result = null;
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var text = lines[i].AsSpan().Trim();
-            if (text.IsEmpty || (text[0] is '#' or ';' or '['))
-            {
-                continue;
-            }
-
-            var separator = text.IndexOfAny('=', ':');
-            if ((separator > 0) &&
-                text[..separator].Trim().Equals(key, StringComparison.OrdinalIgnoreCase) &&
-                text[(separator + 1)..].Trim().Equals(value, StringComparison.OrdinalIgnoreCase))
-            {
-                result = i + 1;
-            }
-        }
-
-        return result;
-    }
+    private static Diagnostic CreateInvalidValue(ConfigurationEntry entry, string path) =>
+        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{entry.Value}' for '{entry.Key}'.", path, entry.Line);
 
     private static string GetName<T>(IEnumerable<(string Name, T Value)> table, T value) =>
         table.First(x => EqualityComparer<T>.Default.Equals(x.Value, value)).Name;

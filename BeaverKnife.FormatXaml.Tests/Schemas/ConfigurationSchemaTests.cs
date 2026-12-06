@@ -1,0 +1,52 @@
+namespace BeaverKnife.FormatXaml.Core.Schemas;
+
+using BeaverKnife.FormatXaml.Core.Configuration;
+using BeaverKnife.FormatXaml.Core.Diagnostics;
+
+public sealed class ConfigurationSchemaTests
+{
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "$schema": "./format-xaml.schema.json", "indentSize": 2 }""")]
+    [InlineData("""{ "indentStyle": "tab", "indentSize": 2, "tabWidth": 8, "wrapMode": "none", "maxAttributesOnOneLine": 0, "maxAttributesPerLine": null, "firstAttributeOnSameLine": false, "attributeIndent": "indent", "dialect": "avalonia", "exclude": [] }""")]
+    [InlineData("""{ "maxAttributesOnOneLine": 2147483647, "maxAttributesPerLine": 3, "dialect": "maui11" }""")]
+    [InlineData("""{ "exclude": [ "Generated", "**/*.g.xaml" ] }""")]
+    public void ValidExamplesAreAccepted(string json)
+    {
+        Assert.True(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
+        Assert.Empty(Resolve(json));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{ "unknown": 1 }""")]
+    [InlineData("""{ "$schema": 1 }""")]
+    [InlineData("""{ "indentStyle": "Tab" }""")]
+    [InlineData("""{ "indentSize": 0 }""")]
+    [InlineData("""{ "indentSize": "4" }""")]
+    [InlineData("""{ "indentSize": 1.5 }""")]
+    [InlineData("""{ "tabWidth": 0 }""")]
+    [InlineData("""{ "wrapMode": null }""")]
+    [InlineData("""{ "maxAttributesOnOneLine": -1 }""")]
+    [InlineData("""{ "maxAttributesOnOneLine": 2147483648 }""")]
+    [InlineData("""{ "maxAttributesPerLine": 0 }""")]
+    [InlineData("""{ "firstAttributeOnSameLine": "true" }""")]
+    [InlineData("""{ "attributeIndent": "column" }""")]
+    [InlineData("""{ "dialect": "wpf" }""")]
+    [InlineData("""{ "exclude": "Generated" }""")]
+    [InlineData("""{ "exclude": [ "" ] }""")]
+    [InlineData("""{ "exclude": [ " " ] }""")]
+    [InlineData("""{ "exclude": [ 1 ] }""")]
+    public void InvalidExamplesAreRejected(string json)
+    {
+        Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
+        Assert.NotEmpty(Resolve(json));
+    }
+
+    private static IReadOnlyList<Diagnostic> Resolve(string json)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, json);
+        return OptionsResolver.Resolve(temp.Combine("MainPage.xaml")).Diagnostics;
+    }
+}

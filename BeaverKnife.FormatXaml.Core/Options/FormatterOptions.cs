@@ -16,6 +16,8 @@ public sealed record FormatterOptions
 
     public bool FirstAttributeOnSameLine { get; init; } = true;
 
+    public AttributeIndent AttributeIndent { get; init; } = AttributeIndent.Align;
+
     public IndentStyle IndentStyle { get; init; } = IndentStyle.Space;
 
     public int IndentSize { get; init; } = 4;

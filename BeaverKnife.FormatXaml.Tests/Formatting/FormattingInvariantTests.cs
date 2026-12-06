@@ -11,6 +11,7 @@ public sealed class FormattingInvariantTests
         ["default"] = static x => x,
         ["none"] = static x => x with { WrapMode = WrapMode.None },
         ["nextLine"] = static x => x with { FirstAttributeOnSameLine = false },
+        ["indent"] = static x => x with { AttributeIndent = AttributeIndent.Indent },
         ["unlimited"] = static x => x with { MaxAttributesPerLine = null },
         ["perLine3"] = static x => x with { MaxAttributesOnOneLine = 0, MaxAttributesPerLine = 3 },
         ["tab"] = static x => x with { IndentStyle = IndentStyle.Tab }

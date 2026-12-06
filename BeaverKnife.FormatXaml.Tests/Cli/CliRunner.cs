@@ -1,0 +1,20 @@
+namespace BeaverKnife.FormatXaml.Core.Cli;
+
+using BeaverKnife.FormatXaml.Tools.Commands;
+
+internal static class CliRunner
+{
+    public static async Task<CliOutput> RunAsync(string currentDirectory, byte[]? stdin, CancellationToken cancellationToken, params string[] args)
+    {
+        var output = new StringWriter();
+        await using var outputScope = output.ConfigureAwait(true);
+        var error = new StringWriter();
+        await using var errorScope = error.ConfigureAwait(true);
+        var environment = new CliEnvironment(output, error, currentDirectory, () => stdin ?? []);
+        var exitCode = await new CliApplication(environment).RunAsync(args, cancellationToken).ConfigureAwait(true);
+        return new CliOutput(exitCode, output.ToString(), error.ToString());
+    }
+
+    public static Task<CliOutput> RunAsync(string currentDirectory, params string[] args) =>
+        RunAsync(currentDirectory, null, TestContext.Current.CancellationToken, args);
+}
