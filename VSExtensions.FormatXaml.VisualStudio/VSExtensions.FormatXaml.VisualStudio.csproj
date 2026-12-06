@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.VisualStudio.Sdk.Build">
+<Project Sdk="Microsoft.VisualStudio.Sdk.Build/18.11.1098">
 
   <PropertyGroup>
     <TargetFrameworks>vs18_11</TargetFrameworks>
