@@ -87,6 +87,12 @@ Comments and trailing commas are allowed. The command-line options take preceden
   "maxAttributesPerLine": 1,
   "firstAttributeOnSameLine": true,
   "attributeIndent": "align",
+  "noWrapElements": [ "Setter" ],
+  "separateAttributeGroups": true,
+  "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
+  "maxLineLength": 120,
+  "closingBracketOnNewLine": false,
+  "spaceBeforeClosingSlash": true,
   "dialect": "auto",
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
@@ -102,6 +108,12 @@ Comments and trailing commas are allowed. The command-line options take preceden
 | `maxAttributesPerLine` | `1` | Attributes per line after wrapping (`null` for unlimited) |
 | `firstAttributeOnSameLine` | `true` | Keep the first attribute on the element line |
 | `attributeIndent` | `align` | `align`: align with the first attribute, `indent`: one indent from the element line |
+| `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
+| `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
+| `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins. Attributes are not reordered |
+| `maxLineLength` | `null` | Start a new line when a continuation line exceeds this length. Does not wrap elements by itself |
+| `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
+| `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `dialect` | `auto` | `auto`, `xml`, `maui11` (MAUI 11 implicit namespaces) or `avalonia` |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
 

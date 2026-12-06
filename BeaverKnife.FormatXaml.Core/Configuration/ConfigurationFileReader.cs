@@ -125,12 +125,15 @@ internal static class ConfigurationFileReader
                     }
                 }
 
-                return new ConfigurationEntry(key, valid ? JsonTokenType.StartArray : JsonTokenType.None, "[" + String.Join(", ", items) + "]", valid ? items : null, line);
+                return new ConfigurationEntry(key, valid ? JsonTokenType.StartArray : JsonTokenType.None, FormatList(items), valid ? items : null, line);
             default:
                 reader.Skip();
                 return new ConfigurationEntry(key, JsonTokenType.None, "{...}", null, line);
         }
     }
+
+    public static string FormatList(IEnumerable<string> items) =>
+        "[" + String.Join(", ", items.Select(static x => "\"" + x.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"")) + "]";
 
     private static int GetLine(ReadOnlySpan<byte> content, long offset) =>
         content[..(int)offset].Count((byte)'\n') + 1;

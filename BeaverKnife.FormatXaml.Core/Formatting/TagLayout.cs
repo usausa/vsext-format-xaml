@@ -12,8 +12,12 @@ internal static class TagLayout
     public static List<TextEdit> CreateEdits(string source, IReadOnlyList<XamlToken> tokens, FormatterOptions options, CancellationToken cancellationToken)
     {
         var edits = new List<TextEdit>();
-        var lineBreak = LineBreak.Detect(source);
-        var indentUnit = options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize);
+        var context = new LayoutContext(
+            options,
+            LineBreak.Detect(source),
+            options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize),
+            options.NoWrapElements.Count > 0 ? new HashSet<string>(options.NoWrapElements, StringComparer.Ordinal) : null,
+            options.SeparateAttributeGroups ? AttributeGroupMatcher.Create(options.AttributeGroups) : null);
         for (var i = 0; i < tokens.Count; i++)
         {
             if ((i % CancellationInterval) == 0)
@@ -27,39 +31,132 @@ internal static class TagLayout
                 continue;
             }
 
-            AddEdits(source, token, options, lineBreak, indentUnit, edits);
+            AddEdits(source, token, context, edits);
         }
 
         return edits;
     }
 
-    private static void AddEdits(string source, XamlToken token, FormatterOptions options, string lineBreak, string indentUnit, List<TextEdit> edits)
+    private static void AddEdits(string source, XamlToken token, LayoutContext context, List<TextEdit> edits)
     {
+        var options = context.Options;
         var attributes = token.Attributes;
-        var wrap = (options.WrapMode == WrapMode.Attributes) && (attributes.Count > options.MaxAttributesOnOneLine);
-        var continuation = wrap ? GetContinuation(source, token, options, lineBreak, indentUnit, edits) : string.Empty;
+        var wrap = (options.WrapMode == WrapMode.Attributes) &&
+                   (attributes.Count > options.MaxAttributesOnOneLine) &&
+                   !IsNoWrapElement(source, token, context);
 
         var previousEnd = token.Name.End;
-        for (var i = 0; i < attributes.Count; i++)
+        var wrapped = false;
+        var linePrefix = string.Empty;
+        if (wrap)
         {
-            var separator = wrap ? GetWrappedSeparator(i, options, continuation) : Space;
-            AddEdit(source, previousEnd, attributes[i].Range.Offset, separator, edits);
-            previousEnd = attributes[i].Range.End;
+            linePrefix = GetOutputLinePrefix(source, token.Range.Offset, edits);
+            var continuation = GetContinuation(source, token, context, linePrefix);
+            var continuationColumn = Measure(0, continuation.AsSpan(context.LineBreak.Length), options.TabWidth, false);
+            var column = Measure(0, string.Concat(linePrefix, source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset)), options.TabWidth, false);
+            var onLine = 0;
+            var previousGroup = -1;
+            for (var i = 0; i < attributes.Count; i++)
+            {
+                var text = source.AsSpan(attributes[i].Range.Offset, attributes[i].Range.Length);
+                var group = context.Groups?.GetGroup(source.AsSpan(attributes[i].Name.Offset, attributes[i].Name.Length)) ?? 0;
+                if (IsBreakBefore(i, onLine, group, previousGroup, column, text, options))
+                {
+                    AddEdit(source, previousEnd, attributes[i].Range.Offset, continuation, edits);
+                    wrapped = true;
+                    column = Measure(continuationColumn, text, options.TabWidth, false);
+                    onLine = 1;
+                }
+                else
+                {
+                    AddEdit(source, previousEnd, attributes[i].Range.Offset, Space, edits);
+                    column = Measure(column + 1, text, options.TabWidth, false);
+                    onLine++;
+                }
+
+                previousGroup = group;
+                previousEnd = attributes[i].Range.End;
+            }
+        }
+        else
+        {
+            foreach (var attribute in attributes)
+            {
+                AddEdit(source, previousEnd, attribute.Range.Offset, Space, edits);
+                previousEnd = attribute.Range.End;
+            }
         }
 
         var closeOffset = token.Range.End - (token.IsEmptyElement ? 2 : 1);
-        AddEdit(source, previousEnd, closeOffset, token.IsEmptyElement ? Space : string.Empty, edits);
-    }
-
-    private static string GetContinuation(string source, XamlToken token, FormatterOptions options, string lineBreak, string indentUnit, List<TextEdit> edits)
-    {
-        if ((options.AttributeIndent == AttributeIndent.Align) && options.FirstAttributeOnSameLine)
+        string closing;
+        if (wrapped && options.ClosingBracketOnNewLine)
         {
-            var prefix = string.Concat(GetOutputLinePrefix(source, token.Range.Offset, edits), source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), Space);
-            return string.Concat(lineBreak, ToAlignment(prefix));
+            closing = string.Concat(context.LineBreak, linePrefix.AsSpan(0, linePrefix.Length - linePrefix.AsSpan().TrimStart(" \t").Length));
+        }
+        else
+        {
+            closing = token.IsEmptyElement && options.SpaceBeforeClosingSlash ? Space : string.Empty;
         }
 
-        return string.Concat(lineBreak, GetLineIndent(source, token.Range.Offset), indentUnit);
+        AddEdit(source, previousEnd, closeOffset, closing, edits);
+    }
+
+    private static bool IsNoWrapElement(string source, XamlToken token, LayoutContext context) =>
+        (context.NoWrapElements is { } names) &&
+        names.GetAlternateLookup<ReadOnlySpan<char>>().Contains(source.AsSpan(token.Name.Offset, token.Name.Length));
+
+    private static bool IsBreakBefore(int index, int onLine, int group, int previousGroup, int column, ReadOnlySpan<char> text, FormatterOptions options)
+    {
+        if (index == 0)
+        {
+            return !options.FirstAttributeOnSameLine;
+        }
+
+        if ((index == 1) && options.FirstAttributeOnSameLine)
+        {
+            return true;
+        }
+
+        return ((options.MaxAttributesPerLine is { } perLine) && (onLine >= perLine)) ||
+               (options.SeparateAttributeGroups && (group != previousGroup)) ||
+               ((options.MaxLineLength is { } maxLength) && (Measure(column + 1, text, options.TabWidth, true) > maxLength));
+    }
+
+    private static int Measure(int column, ReadOnlySpan<char> text, int tabWidth, bool firstLineOnly)
+    {
+        foreach (var c in text)
+        {
+            if (c is '\r' or '\n')
+            {
+                if (firstLineOnly)
+                {
+                    break;
+                }
+
+                column = 0;
+            }
+            else if (c == '\t')
+            {
+                column += tabWidth - (column % tabWidth);
+            }
+            else
+            {
+                column++;
+            }
+        }
+
+        return column;
+    }
+
+    private static string GetContinuation(string source, XamlToken token, LayoutContext context, string linePrefix)
+    {
+        if ((context.Options.AttributeIndent == AttributeIndent.Align) && context.Options.FirstAttributeOnSameLine)
+        {
+            var prefix = string.Concat(linePrefix, source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), Space);
+            return string.Concat(context.LineBreak, ToAlignment(prefix));
+        }
+
+        return string.Concat(context.LineBreak, GetLineIndent(source, token.Range.Offset), context.IndentUnit);
     }
 
     private static string GetOutputLinePrefix(string source, int offset, List<TextEdit> edits)
@@ -107,27 +204,6 @@ internal static class TagLayout
             }
         });
 
-    private static string GetWrappedSeparator(int index, FormatterOptions options, string continuation)
-    {
-        var position = index;
-        if (options.FirstAttributeOnSameLine)
-        {
-            if (index == 0)
-            {
-                return Space;
-            }
-
-            position--;
-        }
-
-        if (options.MaxAttributesPerLine is not { } perLine)
-        {
-            return position == 0 ? continuation : Space;
-        }
-
-        return (position % perLine) == 0 ? continuation : Space;
-    }
-
     private static void AddEdit(string source, int start, int end, string replacement, List<TextEdit> edits)
     {
         if (source.AsSpan(start, end - start).SequenceEqual(replacement))
@@ -154,4 +230,11 @@ internal static class TagLayout
 
         return source.AsSpan(lineStart, indentEnd - lineStart);
     }
+
+    private sealed record LayoutContext(
+        FormatterOptions Options,
+        string LineBreak,
+        string IndentUnit,
+        HashSet<string>? NoWrapElements,
+        AttributeGroupMatcher? Groups);
 }

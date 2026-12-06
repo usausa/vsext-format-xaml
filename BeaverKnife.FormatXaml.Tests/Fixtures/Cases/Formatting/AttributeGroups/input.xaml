@@ -1,0 +1,13 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:local="clr-namespace:Sample" x:Class="Sample.MainPage" x:DataType="local:MainViewModel" Title="Main">
+    <ContentPage.Resources>
+        <Style x:Key="Caption" TargetType="Label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextColor"
+                    Value="Gray" />
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,Auto" Padding="16" RowSpacing="8">
+        <Label x:Name="TitleLabel" Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,0,0,8" Text="{Binding Title}" FontSize="20" Style="{StaticResource Caption}" />
+        <Button Grid.Row="1" Grid.Column="1" WidthRequest="120" HeightRequest="40" Text="Save" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" />
+    </Grid>
+</ContentPage>

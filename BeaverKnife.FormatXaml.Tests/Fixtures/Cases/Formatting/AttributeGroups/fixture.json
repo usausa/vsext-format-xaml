@@ -1,0 +1,30 @@
+{
+  "options": {
+    "maxAttributesOnOneLine": 1,
+    "maxAttributesPerLine": 4,
+    "noWrapElements": [ "Setter" ],
+    "separateAttributeGroups": true,
+    "attributeGroups": [
+      "xmlns, xmlns:x",
+      "xmlns:*",
+      "x:Class",
+      "x:Key, Key",
+      "x:Name, Name",
+      "TargetType",
+      "Grid.Row, Grid.RowSpan, Grid.Column, Grid.ColumnSpan",
+      "x:DataType",
+      "Style",
+      "RowDefinitions, ColumnDefinitions",
+      "Width, Height, WidthRequest, HeightRequest",
+      "Margin, Padding",
+      "Spacing, RowSpacing, ColumnSpacing",
+      "Command, CommandParameter",
+      "IsEnabled",
+      "Title",
+      "Text",
+      "FontSize",
+      "*",
+      "*:*"
+    ]
+  }
+}

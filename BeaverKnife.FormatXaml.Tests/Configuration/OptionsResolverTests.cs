@@ -60,6 +60,66 @@ public sealed class OptionsResolverTests
     }
 
     [Fact]
+    public void AttributeLayoutKeysAreApplied()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """
+            {
+              "noWrapElements": [ "Setter", "clam:CategoryAxis" ],
+              "separateAttributeGroups": true,
+              "attributeGroups": [ "xmlns, xmlns:*", "Grid.*", "*", "*:*" ],
+              "maxLineLength": 120,
+              "closingBracketOnNewLine": true,
+              "spaceBeforeClosingSlash": false
+            }
+            """);
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        var options = Assert.IsType<FormatterOptions>(result.Options);
+        Assert.Equal(["Setter", "clam:CategoryAxis"], options.NoWrapElements);
+        Assert.True(options.SeparateAttributeGroups);
+        Assert.Equal(["xmlns, xmlns:*", "Grid.*", "*", "*:*"], options.AttributeGroups);
+        Assert.Equal(120, options.MaxLineLength);
+        Assert.True(options.ClosingBracketOnNewLine);
+        Assert.False(options.SpaceBeforeClosingSlash);
+        var groups = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.AttributeGroups);
+        Assert.Equal("[\"xmlns, xmlns:*\", \"Grid.*\", \"*\", \"*:*\"]", groups.Value);
+    }
+
+    [Fact]
+    public void SeparateAttributeGroupsRequiresGroups()
+    {
+        using var temp = new TempDirectory();
+        var config = temp.Write(ConfigurationKeys.FileName, "{\n  \"separateAttributeGroups\": true,\n  \"attributeGroups\": []\n}\n");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
+        Assert.Equal(new DiagnosticLocation(config, 2, null), diagnostic.Location);
+        Assert.Contains(ConfigurationKeys.AttributeGroups, diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ConfigurationKeys.NoWrapElements, 1025, 1)]
+    [InlineData(ConfigurationKeys.AttributeGroups, 1025, 1)]
+    [InlineData(ConfigurationKeys.AttributeGroups, 1, 4097)]
+    public void ListLimitsAreChecked(string key, int items, int patterns)
+    {
+        using var temp = new TempDirectory();
+        var item = "\"" + String.Join(",", Enumerable.Range(0, patterns).Select(static x => $"a{x}")) + "\"";
+        temp.Write(ConfigurationKeys.FileName, $"{{ \"{key}\": [ {String.Join(", ", Enumerable.Repeat(item, items))} ] }}");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        Assert.Equal(DiagnosticCodes.InvalidConfiguration, Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Fact]
     public void NearestFileIsUsedWithoutMerging()
     {
         using var temp = new TempDirectory();
@@ -121,6 +181,19 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.MaxAttributesPerLine, "1.5")]
     [InlineData(ConfigurationKeys.FirstAttributeOnSameLine, "\"true\"")]
     [InlineData(ConfigurationKeys.AttributeIndent, "\"column\"")]
+    [InlineData(ConfigurationKeys.NoWrapElements, "\"Setter\"")]
+    [InlineData(ConfigurationKeys.NoWrapElements, "[1]")]
+    [InlineData(ConfigurationKeys.NoWrapElements, "[\"\"]")]
+    [InlineData(ConfigurationKeys.NoWrapElements, "[\"a b\"]")]
+    [InlineData(ConfigurationKeys.NoWrapElements, "[\"a:b:c\"]")]
+    [InlineData(ConfigurationKeys.SeparateAttributeGroups, "\"true\"")]
+    [InlineData(ConfigurationKeys.AttributeGroups, "\"*\"")]
+    [InlineData(ConfigurationKeys.AttributeGroups, "[\"a,,b\"]")]
+    [InlineData(ConfigurationKeys.AttributeGroups, "[\" \"]")]
+    [InlineData(ConfigurationKeys.MaxLineLength, "0")]
+    [InlineData(ConfigurationKeys.MaxLineLength, "1.5")]
+    [InlineData(ConfigurationKeys.ClosingBracketOnNewLine, "1")]
+    [InlineData(ConfigurationKeys.SpaceBeforeClosingSlash, "null")]
     [InlineData(ConfigurationKeys.Dialect, "\"wpf\"")]
     [InlineData(ConfigurationKeys.Dialect, "{}")]
     [InlineData(ConfigurationKeys.Exclude, "\"obj\"")]

@@ -1,0 +1,6 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Sample.MainWindow" Title="Sample" Width="480" Height="360">
+	<StackPanel Orientation="Horizontal" Spacing="8" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+		<Button Content="Add" Classes="accent" Command="{Binding AddCommand}" ToolTip.Tip="Add a new item to the list"/>
+		<TextBlock Text="{Binding Count}" />
+	</StackPanel>
+</Window>

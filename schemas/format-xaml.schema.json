@@ -4,6 +4,8 @@
   "title": "format-xaml configuration (.format-xaml.json)",
   "type": "object",
   "additionalProperties": false,
+  "if": { "properties": { "separateAttributeGroups": { "const": true } }, "required": [ "separateAttributeGroups" ] },
+  "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] },
   "properties": {
     "$schema": { "type": "string" },
     "indentStyle": { "enum": [ "space", "tab" ], "default": "space" },
@@ -14,6 +16,24 @@
     "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": 1 },
     "firstAttributeOnSameLine": { "type": "boolean", "default": true },
     "attributeIndent": { "enum": [ "align", "indent" ], "default": "align" },
+    "noWrapElements": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[^\\s:]+(:[^\\s:]+)?$" },
+      "maxItems": 1024,
+      "default": [],
+      "description": "Element names whose attributes are not wrapped."
+    },
+    "separateAttributeGroups": { "type": "boolean", "default": false, "description": "Break lines between attribute groups in wrapped elements. Requires attributeGroups." },
+    "attributeGroups": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*(,\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*)*$" },
+      "maxItems": 1024,
+      "default": [],
+      "description": "Attribute groups. Each item is a comma-separated list of name patterns with '*' and '?'."
+    },
+    "maxLineLength": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum line length in wrapped elements." },
+    "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
+    "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
     "dialect": { "enum": [ "auto", "xml", "maui11", "avalonia" ], "default": "auto" },
     "exclude": {
       "type": "array",

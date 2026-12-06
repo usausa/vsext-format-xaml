@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Core.Formatting;
 using BeaverKnife.FormatXaml.Core.Options;
 using BeaverKnife.FormatXaml.Core.Syntax;
 
@@ -55,6 +56,12 @@ public static class OptionsResolver
         [ConfigurationKeys.MaxAttributesPerLine] = [JsonTokenType.Number, JsonTokenType.Null],
         [ConfigurationKeys.FirstAttributeOnSameLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.AttributeIndent] = [JsonTokenType.String],
+        [ConfigurationKeys.NoWrapElements] = [JsonTokenType.StartArray],
+        [ConfigurationKeys.SeparateAttributeGroups] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.AttributeGroups] = [JsonTokenType.StartArray],
+        [ConfigurationKeys.MaxLineLength] = [JsonTokenType.Number, JsonTokenType.Null],
+        [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.Dialect] = [JsonTokenType.String]
     };
 
@@ -66,11 +73,12 @@ public static class OptionsResolver
         var values = new Dictionary<string, ResolvedValue>(Defaults, StringComparer.Ordinal);
         var diagnostics = new List<Diagnostic>();
         var exclude = new List<GlobPattern>();
+        var lists = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
 
         var configurationPath = ConfigurationFileReader.Find(fullPath);
         if (configurationPath is not null)
         {
-            ApplyFile(configurationPath, values, exclude, diagnostics);
+            ApplyFile(configurationPath, values, exclude, lists, diagnostics);
         }
 
         if (overrides is not null)
@@ -78,7 +86,7 @@ public static class OptionsResolver
             ApplyOverrides(overrides, values, diagnostics);
         }
 
-        var options = CreateOptions(values, diagnostics);
+        var options = CreateOptions(values, lists, diagnostics);
         var resolved = ConfigurationKeys.All.Append(ConfigurationKeys.Exclude).Select(x => values[x]).ToList();
         return new ResolvedConfiguration(diagnostics.Count == 0 ? options : null, resolved, diagnostics)
         {
@@ -101,6 +109,12 @@ public static class OptionsResolver
             (ConfigurationKeys.MaxAttributesPerLine, options.MaxAttributesPerLine is { } perLine ? FormatNumber(perLine) : Null),
             (ConfigurationKeys.FirstAttributeOnSameLine, GetName(Booleans, options.FirstAttributeOnSameLine)),
             (ConfigurationKeys.AttributeIndent, GetName(AttributeIndents, options.AttributeIndent)),
+            (ConfigurationKeys.NoWrapElements, EmptyList),
+            (ConfigurationKeys.SeparateAttributeGroups, GetName(Booleans, options.SeparateAttributeGroups)),
+            (ConfigurationKeys.AttributeGroups, EmptyList),
+            (ConfigurationKeys.MaxLineLength, Null),
+            (ConfigurationKeys.ClosingBracketOnNewLine, GetName(Booleans, options.ClosingBracketOnNewLine)),
+            (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
             (ConfigurationKeys.Dialect, GetName(Dialects, options.Dialect)),
             (ConfigurationKeys.Exclude, EmptyList)
         };
@@ -111,7 +125,7 @@ public static class OptionsResolver
             StringComparer.Ordinal);
     }
 
-    private static void ApplyFile(string path, Dictionary<string, ResolvedValue> values, List<GlobPattern> exclude, List<Diagnostic> diagnostics)
+    private static void ApplyFile(string path, Dictionary<string, ResolvedValue> values, List<GlobPattern> exclude, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in ConfigurationFileReader.Read(path, diagnostics))
@@ -145,6 +159,21 @@ public static class OptionsResolver
                 continue;
             }
 
+            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.AttributeGroups)
+            {
+                if (entry.Items is not { } items)
+                {
+                    diagnostics.Add(CreateInvalidValue(entry, path));
+                }
+                else if (ValidateList(entry, items, path, diagnostics))
+                {
+                    lists[entry.Key] = items;
+                    values[entry.Key] = new ResolvedValue(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line);
+                }
+
+                continue;
+            }
+
             if (!ValueKinds.TryGetValue(entry.Key, out var kinds))
             {
                 diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Unknown key '{entry.Key}'.", path, entry.Line));
@@ -161,6 +190,53 @@ public static class OptionsResolver
         }
     }
 
+    private static bool ValidateList(ConfigurationEntry entry, IReadOnlyList<string> items, string path, List<Diagnostic> diagnostics)
+    {
+        if (entry.Key == ConfigurationKeys.NoWrapElements)
+        {
+            if (items.Count > XamlNames.MaxElementNames)
+            {
+                diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{entry.Key}' exceeds {XamlNames.MaxElementNames} items.", path, entry.Line));
+                return false;
+            }
+
+            var invalid = items.FirstOrDefault(static x => !XamlNames.IsValidElementName(x));
+            if (invalid is not null)
+            {
+                diagnostics.Add(CreateInvalidItem(entry, invalid, path));
+                return false;
+            }
+
+            return true;
+        }
+
+        if (items.Count > AttributeGroupMatcher.MaxGroups)
+        {
+            diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{entry.Key}' exceeds {AttributeGroupMatcher.MaxGroups} items.", path, entry.Line));
+            return false;
+        }
+
+        var patterns = 0;
+        foreach (var group in items)
+        {
+            if (AttributeGroupMatcher.ParseGroup(group) is not { } parsed)
+            {
+                diagnostics.Add(CreateInvalidItem(entry, group, path));
+                return false;
+            }
+
+            patterns += parsed.Count;
+        }
+
+        if (patterns > AttributeGroupMatcher.MaxPatterns)
+        {
+            diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{entry.Key}' exceeds {AttributeGroupMatcher.MaxPatterns} patterns.", path, entry.Line));
+            return false;
+        }
+
+        return true;
+    }
+
     private static void ApplyOverrides(IReadOnlyDictionary<string, string> overrides, Dictionary<string, ResolvedValue> values, List<Diagnostic> diagnostics)
     {
         foreach (var (key, value) in overrides.OrderBy(static x => x.Key, StringComparer.Ordinal))
@@ -175,7 +251,7 @@ public static class OptionsResolver
         }
     }
 
-    private static FormatterOptions CreateOptions(Dictionary<string, ResolvedValue> values, List<Diagnostic> diagnostics)
+    private static FormatterOptions CreateOptions(Dictionary<string, ResolvedValue> values, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
     {
         var defaults = FormatterOptions.Default;
 
@@ -192,6 +268,19 @@ public static class OptionsResolver
             ? (int?)null
             : ParseNumber(perLineValue, 1, 1, diagnostics);
 
+        var maxLineLengthValue = values[ConfigurationKeys.MaxLineLength];
+        var maxLineLength = maxLineLengthValue.Value == Null
+            ? (int?)null
+            : ParseNumber(maxLineLengthValue, 1, 1, diagnostics);
+
+        var separateValue = values[ConfigurationKeys.SeparateAttributeGroups];
+        var separate = ParseName(separateValue, Booleans, defaults.SeparateAttributeGroups, diagnostics);
+        var groups = lists.GetValueOrDefault(ConfigurationKeys.AttributeGroups) ?? [];
+        if (separate && (groups.Count == 0))
+        {
+            diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{ConfigurationKeys.AttributeGroups}' is required when '{ConfigurationKeys.SeparateAttributeGroups}' is true.", separateValue.Path, separateValue.Line));
+        }
+
         return new FormatterOptions
         {
             Dialect = ParseName(values[ConfigurationKeys.Dialect], Dialects, defaults.Dialect, diagnostics),
@@ -200,6 +289,12 @@ public static class OptionsResolver
             MaxAttributesPerLine = maxAttributesPerLine,
             FirstAttributeOnSameLine = ParseName(values[ConfigurationKeys.FirstAttributeOnSameLine], Booleans, defaults.FirstAttributeOnSameLine, diagnostics),
             AttributeIndent = ParseName(values[ConfigurationKeys.AttributeIndent], AttributeIndents, defaults.AttributeIndent, diagnostics),
+            NoWrapElements = lists.GetValueOrDefault(ConfigurationKeys.NoWrapElements) ?? [],
+            SeparateAttributeGroups = separate,
+            AttributeGroups = groups,
+            MaxLineLength = maxLineLength,
+            ClosingBracketOnNewLine = ParseName(values[ConfigurationKeys.ClosingBracketOnNewLine], Booleans, defaults.ClosingBracketOnNewLine, diagnostics),
+            SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
             IndentStyle = ParseName(values[ConfigurationKeys.IndentStyle], IndentStyles, defaults.IndentStyle, diagnostics),
             IndentSize = indentSize,
             TabWidth = tabWidth
@@ -247,6 +342,9 @@ public static class OptionsResolver
         var code = value.Origin == OptionOrigin.Explicit ? DiagnosticCodes.InvalidArgument : DiagnosticCodes.InvalidConfiguration;
         return ConfigurationFileReader.CreateError(code, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
     }
+
+    private static Diagnostic CreateInvalidItem(ConfigurationEntry entry, string item, string path) =>
+        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{item}' for '{entry.Key}'.", path, entry.Line);
 
     private static Diagnostic CreateInvalidValue(ConfigurationEntry entry, string path) =>
         ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{entry.Value}' for '{entry.Key}'.", path, entry.Line);

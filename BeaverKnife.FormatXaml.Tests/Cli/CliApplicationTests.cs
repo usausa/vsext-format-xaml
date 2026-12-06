@@ -326,7 +326,7 @@ public sealed class CliApplicationTests
         Assert.Equal("file", values[ConfigurationKeys.IndentSize].GetProperty("origin").GetString());
         Assert.Equal(ConfigurationKeys.FileName, values[ConfigurationKeys.IndentSize].GetProperty("path").GetString());
         Assert.Equal(2, values[ConfigurationKeys.IndentSize].GetProperty("line").GetInt32());
-        Assert.Equal("[Generated]", values[ConfigurationKeys.Exclude].GetProperty("value").GetString());
+        Assert.Equal("[\"Generated\"]", values[ConfigurationKeys.Exclude].GetProperty("value").GetString());
         Assert.Equal("explicit", values[ConfigurationKeys.Dialect].GetProperty("origin").GetString());
         Assert.Equal("default", values[ConfigurationKeys.WrapMode].GetProperty("origin").GetString());
     }

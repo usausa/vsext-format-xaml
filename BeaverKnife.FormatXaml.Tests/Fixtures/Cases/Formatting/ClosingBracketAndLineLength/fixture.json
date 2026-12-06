@@ -1,0 +1,9 @@
+{
+  "options": {
+    "indentStyle": "tab",
+    "maxAttributesPerLine": null,
+    "maxLineLength": 60,
+    "closingBracketOnNewLine": true,
+    "spaceBeforeClosingSlash": false
+  }
+}

@@ -54,6 +54,23 @@ public static class XamlFormatter
         }
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.IndentSize, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TabWidth, nameof(options));
+        if (options.MaxLineLength is { } maxLineLength)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineLength, nameof(options));
+        }
+
+        if ((options.NoWrapElements.Count > XamlNames.MaxElementNames) || !options.NoWrapElements.All(XamlNames.IsValidElementName))
+        {
+            throw new ArgumentException("Invalid element name in NoWrapElements.", nameof(options));
+        }
+
+        if (options.SeparateAttributeGroups && (options.AttributeGroups.Count == 0))
+        {
+            throw new ArgumentException("AttributeGroups is required when SeparateAttributeGroups is enabled.", nameof(options));
+        }
+
+        AttributeGroupMatcher.Create(options.AttributeGroups);
     }
 
     private static bool IsSafe(string source, List<TextEdit> edits)

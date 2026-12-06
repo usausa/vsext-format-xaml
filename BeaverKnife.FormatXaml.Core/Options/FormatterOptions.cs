@@ -18,6 +18,18 @@ public sealed record FormatterOptions
 
     public AttributeIndent AttributeIndent { get; init; } = AttributeIndent.Align;
 
+    public IReadOnlyList<string> NoWrapElements { get; init; } = [];
+
+    public bool SeparateAttributeGroups { get; init; }
+
+    public IReadOnlyList<string> AttributeGroups { get; init; } = [];
+
+    public int? MaxLineLength { get; init; }
+
+    public bool ClosingBracketOnNewLine { get; init; }
+
+    public bool SpaceBeforeClosingSlash { get; init; } = true;
+
     public IndentStyle IndentStyle { get; init; } = IndentStyle.Space;
 
     public int IndentSize { get; init; } = 4;

@@ -22,6 +22,18 @@ public static class ConfigurationKeys
 
     public const string AttributeIndent = "attributeIndent";
 
+    public const string NoWrapElements = "noWrapElements";
+
+    public const string SeparateAttributeGroups = "separateAttributeGroups";
+
+    public const string AttributeGroups = "attributeGroups";
+
+    public const string MaxLineLength = "maxLineLength";
+
+    public const string ClosingBracketOnNewLine = "closingBracketOnNewLine";
+
+    public const string SpaceBeforeClosingSlash = "spaceBeforeClosingSlash";
+
     public const string Dialect = "dialect";
 
     public const string Exclude = "exclude";
@@ -36,6 +48,12 @@ public static class ConfigurationKeys
         MaxAttributesPerLine,
         FirstAttributeOnSameLine,
         AttributeIndent,
+        NoWrapElements,
+        SeparateAttributeGroups,
+        AttributeGroups,
+        MaxLineLength,
+        ClosingBracketOnNewLine,
+        SpaceBeforeClosingSlash,
         Dialect
     ];
 }

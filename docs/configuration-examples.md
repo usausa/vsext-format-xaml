@@ -11,7 +11,7 @@ Results of formatting the following input with each `.format-xaml.json` setting.
 </StackPanel>
 ```
 
-In every setting, a single space is put before `/>`, and no space before `>`.  
+A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>`.  
 The indent of element lines, attribute values, line breaks in attribute values and `xml:space="preserve"` elements are not changed.
 
 ## Default
@@ -125,3 +125,70 @@ One indent level follows `indentStyle` and `indentSize`. `"indentSize": 2` with 
 ```
 
 `"indentStyle": "tab"` uses one tab per level. With `"attributeIndent": "align"`, the aligned part is filled with spaces, and tabs in the element line are kept.
+
+## noWrapElements
+
+`[ "Button" ]` puts the attributes of `Button` on one line. Names are compared as written, including the prefix.
+
+```xml
+<StackPanel>
+    <Button Name="Save" Grid.Row="1" Margin="4" Content="Save" />
+    <TextBlock Text="Title" FontSize="20">Hello</TextBlock>
+</StackPanel>
+```
+
+## separateAttributeGroups / attributeGroups
+
+With `"maxAttributesPerLine": null`, a new line is started when the group changes.
+
+```json
+{
+  "maxAttributesPerLine": null,
+  "separateAttributeGroups": true,
+  "attributeGroups": [ "Name", "Grid.*", "*" ]
+}
+```
+
+```xml
+<Button Name="Save"
+        Grid.Row="1"
+        Margin="4" Content="Save" />
+```
+
+Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attributes that match no pattern form the last group. Attributes are not reordered.
+
+## maxLineLength
+
+`"maxAttributesPerLine": null` with `"maxLineLength": 40` starts a new line when a continuation line exceeds 40 characters.
+
+```xml
+<Button Name="Save"
+        Grid.Row="1" Margin="4"
+        Content="Save" />
+```
+
+## closingBracketOnNewLine
+
+`true` puts `>` or `/>` of wrapped elements on a new line at the indent of the element line.
+
+```xml
+<StackPanel>
+    <Button Name="Save"
+            Grid.Row="1"
+            Margin="4"
+            Content="Save"
+    />
+    <TextBlock Text="Title" FontSize="20">Hello</TextBlock>
+</StackPanel>
+```
+
+## spaceBeforeClosingSlash
+
+`false` removes the space before `/>`.
+
+```xml
+<Button Name="Save"
+        Grid.Row="1"
+        Margin="4"
+        Content="Save"/>
+```
