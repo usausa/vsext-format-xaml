@@ -22,7 +22,11 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
 
     private readonly OutputLog log;
 
+    private readonly ErrorListReporter reporter;
+
     private readonly ConcurrentDictionary<string, bool> running = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ConcurrentDictionary<Uri, FormatOutcome> outcomes = new();
 
     private readonly Lock sync = new();
 
@@ -34,11 +38,12 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
 
     private int saveTimeout = FormatXamlSettings.DefaultSaveTimeout;
 
-    public SaveFormattingListener(VisualStudioExtensibility extensibility, DocumentFormatter formatter, OutputLog log)
+    public SaveFormattingListener(VisualStudioExtensibility extensibility, DocumentFormatter formatter, OutputLog log, ErrorListReporter reporter)
     {
         this.extensibility = extensibility;
         this.formatter = formatter;
         this.log = log;
+        this.reporter = reporter;
     }
 
     public void Dispose()
@@ -83,13 +88,16 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         try
         {
             var outcome = await task.WaitAsync(TimeSpan.FromMilliseconds(timeout), token).ConfigureAwait(false);
+            outcomes[e.Moniker] = outcome;
             await log.WriteOutcomeAsync(Trigger, path, outcome, stopwatch.Elapsed, work.Trace).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException || (ex is OperationCanceledException && !token.IsCancellationRequested))
         {
             work.Abandon();
             var message = String.Format(CultureInfo.InvariantCulture, "Formatting on save exceeded {0} ms.", timeout);
-            await log.WriteOutcomeAsync(Trigger, path, FormatOutcome.Failed(DiagnosticCodes.Timeout, message), stopwatch.Elapsed, work.Trace).ConfigureAwait(false);
+            var outcome = FormatOutcome.Failed(DiagnosticCodes.Timeout, message);
+            outcomes[e.Moniker] = outcome;
+            await log.WriteOutcomeAsync(Trigger, path, outcome, stopwatch.Elapsed, work.Trace).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -98,11 +106,37 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         }
     }
 
-    public Task SavedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+    public async Task SavedAsync(DocumentEventArgs e, CancellationToken token)
+    {
+        if (!outcomes.TryRemove(e.Moniker, out var outcome))
+        {
+            return;
+        }
+
+        try
+        {
+            await reporter.UpdateAsync(e.Moniker, null, outcome, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await log.WriteAsync($"{Trigger} {DocumentFormatter.GetDisplayPath(e.Moniker)}: error list update failed: {ex.Message}").ConfigureAwait(false);
+        }
+    }
 
     public Task OpenedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
 
-    public Task ClosedAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
+    public async Task ClosedAsync(DocumentEventArgs e, CancellationToken token)
+    {
+        outcomes.TryRemove(e.Moniker, out _);
+        try
+        {
+            await reporter.ClearAsync(e.Moniker, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await log.WriteAsync($"{Trigger} {DocumentFormatter.GetDisplayPath(e.Moniker)}: error list update failed: {ex.Message}").ConfigureAwait(false);
+        }
+    }
 
     public Task RenamedAsync(RenamedDocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
 

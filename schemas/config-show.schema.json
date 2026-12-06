@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/usausa/vsext-format-xaml/schemas/config-show.schema.json",
+  "title": "format-xaml config show result",
+  "type": "object",
+  "required": [ "schemaVersion", "toolVersion", "command", "path", "configurationPath", "excluded", "values", "diagnostics" ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "toolVersion": { "type": "string", "minLength": 1 },
+    "command": { "const": "config" },
+    "path": { "type": [ "string", "null" ] },
+    "configurationPath": { "type": [ "string", "null" ] },
+    "excluded": { "type": "boolean" },
+    "values": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/value" }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "cli-result.schema.json#/$defs/diagnostic" }
+    }
+  },
+  "$defs": {
+    "value": {
+      "type": "object",
+      "required": [ "key", "value", "origin", "path", "line" ],
+      "properties": {
+        "key": {
+          "enum": [ "indentStyle", "indentSize", "tabWidth", "wrapMode", "maxAttributesOnOneLine", "maxAttributesPerLine", "firstAttributeOnSameLine", "attributeIndent", "dialect", "exclude" ]
+        },
+        "value": { "type": "string" },
+        "origin": { "enum": [ "default", "file", "explicit" ] },
+        "path": { "type": [ "string", "null" ] },
+        "line": { "oneOf": [ { "type": "integer", "minimum": 1 }, { "type": "null" } ] }
+      },
+      "if": { "properties": { "origin": { "const": "file" } } },
+      "then": { "properties": { "path": { "type": "string" }, "line": { "type": "integer" } } },
+      "else": { "properties": { "path": { "type": "null" }, "line": { "type": "null" } } }
+    }
+  }
+}

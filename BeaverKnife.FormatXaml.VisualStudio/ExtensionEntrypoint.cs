@@ -6,6 +6,7 @@ using BeaverKnife.FormatXaml.VisualStudio.Formatting;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.Extensibility;
+using Microsoft.VisualStudio.Threading;
 
 [VisualStudioContribution]
 public sealed class ExtensionEntrypoint : Extension
@@ -15,6 +16,8 @@ public sealed class ExtensionEntrypoint : Extension
     private OutputLog? outputLog;
 
     private DocumentFormatter? documentFormatter;
+
+    private ErrorListReporter? errorListReporter;
 
     private SaveFormattingListener? saveFormattingListener;
 
@@ -41,6 +44,7 @@ public sealed class ExtensionEntrypoint : Extension
         base.InitializeServices(serviceCollection);
         serviceCollection.AddSingleton(provider => GetOutputLog(provider.GetRequiredService<VisualStudioExtensibility>()));
         serviceCollection.AddSingleton(provider => GetDocumentFormatter(provider.GetRequiredService<VisualStudioExtensibility>()));
+        serviceCollection.AddSingleton(provider => GetErrorListReporter(provider.GetRequiredService<VisualStudioExtensibility>()));
         serviceCollection.AddSingleton(provider => GetSaveFormattingListener(provider.GetRequiredService<VisualStudioExtensibility>()));
     }
 
@@ -67,13 +71,25 @@ public sealed class ExtensionEntrypoint : Extension
         }
     }
 
+    private ErrorListReporter GetErrorListReporter(VisualStudioExtensibility extensibility)
+    {
+        var formatter = GetDocumentFormatter(extensibility);
+        var log = GetOutputLog(extensibility);
+        var joinableTaskFactory = ServiceProvider.GetRequiredService<JoinableTaskFactory>();
+        lock (sync)
+        {
+            return errorListReporter ??= new ErrorListReporter(extensibility, joinableTaskFactory, formatter, log);
+        }
+    }
+
     private SaveFormattingListener GetSaveFormattingListener(VisualStudioExtensibility extensibility)
     {
         var formatter = GetDocumentFormatter(extensibility);
         var log = GetOutputLog(extensibility);
+        var reporter = GetErrorListReporter(extensibility);
         lock (sync)
         {
-            return saveFormattingListener ??= new SaveFormattingListener(extensibility, formatter, log);
+            return saveFormattingListener ??= new SaveFormattingListener(extensibility, formatter, log, reporter);
         }
     }
 }

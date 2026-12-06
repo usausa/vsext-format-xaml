@@ -23,11 +23,14 @@ public sealed class FormatDocumentCommand : Command
 
     private readonly OutputLog log;
 
-    public FormatDocumentCommand(VisualStudioExtensibility extensibility, DocumentFormatter formatter, OutputLog log)
+    private readonly ErrorListReporter reporter;
+
+    public FormatDocumentCommand(VisualStudioExtensibility extensibility, DocumentFormatter formatter, OutputLog log, ErrorListReporter reporter)
         : base(extensibility)
     {
         this.formatter = formatter;
         this.log = log;
+        this.reporter = reporter;
     }
 
     [SuppressMessage("Globalization", "CA1303:Do not pass literals as localized parameters", Justification = "Resolved from string-resources.json.")]
@@ -68,6 +71,7 @@ public sealed class FormatDocumentCommand : Command
         }
 
         await log.WriteOutcomeAsync(Trigger, path, outcome, stopwatch.Elapsed, trace).ConfigureAwait(false);
+        await reporter.UpdateAsync(document.Uri, document, outcome, cancellationToken).ConfigureAwait(false);
         if (outcome.Kind == FormatOutcomeKind.Failed)
         {
             var message = String.Join(Environment.NewLine, outcome.Diagnostics.Select(x => OutputLog.FormatDiagnostic(path, x)));

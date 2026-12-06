@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/usausa/vsext-format-xaml/schemas/cli-result.schema.json",
+  "title": "format-xaml CLI result",
+  "type": "object",
+  "required": [ "schemaVersion", "toolVersion", "command", "files", "diagnostics", "summary" ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "toolVersion": { "type": "string", "minLength": 1 },
+    "command": { "enum": [ "check", "format" ] },
+    "files": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    },
+    "summary": { "$ref": "#/$defs/summary" }
+  },
+  "$defs": {
+    "nonNegativeInteger": { "type": "integer", "minimum": 0 },
+    "positiveInteger": { "type": "integer", "minimum": 1 },
+    "file": {
+      "type": "object",
+      "required": [ "path", "dialect", "status", "sourceTextHash", "diagnostics", "edits" ],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "dialect": { "enum": [ "xml", "maui11", "avalonia", null ] },
+        "status": { "enum": [ "unchanged", "needs_formatting", "formatted", "error" ] },
+        "sourceTextHash": {
+          "oneOf": [
+            { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            { "type": "null" }
+          ]
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/diagnostic" }
+        },
+        "edits": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/edit" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": [ "unchanged", "error" ] } } },
+          "then": { "properties": { "edits": { "maxItems": 0 } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": [ "needs_formatting", "formatted" ] } } },
+          "then": {
+            "properties": {
+              "sourceTextHash": { "type": "string" },
+              "edits": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [ "code", "severity", "message", "messageArgs", "line", "column", "offset", "length", "suggestedAction" ],
+      "properties": {
+        "code": { "type": "string", "pattern": "^XAMLFORMAT[0-9]{3}$" },
+        "severity": { "enum": [ "info", "warning", "error" ] },
+        "message": { "type": "string" },
+        "messageArgs": {
+          "type": "object",
+          "additionalProperties": { "type": [ "string", "number", "boolean", "null" ] }
+        },
+        "line": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
+        "column": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
+        "offset": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ] },
+        "length": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ] },
+        "location": { "$ref": "#/$defs/location" },
+        "suggestedAction": { "type": [ "string", "null" ] }
+      },
+      "dependentRequired": {
+        "column": [ "line" ],
+        "length": [ "offset" ]
+      }
+    },
+    "location": {
+      "type": "object",
+      "required": [ "path", "line", "column" ],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "line": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
+        "column": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "required": [ "offset", "length", "replacement" ],
+      "properties": {
+        "offset": { "$ref": "#/$defs/nonNegativeInteger" },
+        "length": { "$ref": "#/$defs/nonNegativeInteger" },
+        "replacement": { "type": "string" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [ "files", "unchanged", "needsFormatting", "formatted", "errors" ],
+      "properties": {
+        "files": { "$ref": "#/$defs/nonNegativeInteger" },
+        "unchanged": { "$ref": "#/$defs/nonNegativeInteger" },
+        "needsFormatting": { "$ref": "#/$defs/nonNegativeInteger" },
+        "formatted": { "$ref": "#/$defs/nonNegativeInteger" },
+        "errors": { "$ref": "#/$defs/nonNegativeInteger" }
+      }
+    }
+  }
+}

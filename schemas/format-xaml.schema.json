@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/usausa/vsext-format-xaml/schemas/format-xaml.schema.json",
+  "title": "format-xaml configuration (.format-xaml.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "indentStyle": { "enum": [ "space", "tab" ], "default": "space" },
+    "indentSize": { "type": "integer", "minimum": 1, "default": 4 },
+    "tabWidth": { "type": "integer", "minimum": 1, "description": "Defaults to indentSize when indentSize is set, otherwise 4." },
+    "wrapMode": { "enum": [ "none", "attributes" ], "default": "attributes" },
+    "maxAttributesOnOneLine": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 2 },
+    "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": 1 },
+    "firstAttributeOnSameLine": { "type": "boolean", "default": true },
+    "attributeIndent": { "enum": [ "align", "indent" ], "default": "align" },
+    "dialect": { "enum": [ "auto", "xml", "maui11", "avalonia" ], "default": "auto" },
+    "exclude": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": "\\S" },
+      "default": []
+    }
+  }
+}

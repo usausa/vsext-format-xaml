@@ -110,6 +110,6 @@ public sealed class DocumentFormatter
         return FormatOutcome.Failed(DiagnosticCodes.Conflict, "The document was changed while formatting.");
     }
 
-    private Task<ITextDocumentSnapshot?> GetSnapshotAsync(Uri moniker, CancellationToken cancellationToken) =>
+    public Task<ITextDocumentSnapshot?> GetSnapshotAsync(Uri moniker, CancellationToken cancellationToken) =>
         extensibility.Documents().GetTextDocumentSnapshotAsync(new DocumentSnapshot(moniker, true, false, true), cancellationToken);
 }
