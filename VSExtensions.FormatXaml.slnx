@@ -12,6 +12,9 @@
     <File Path="README.md" />
     <File Path="VSExtensions.FormatXaml.sln.DotSettings" />
   </Folder>
+  <Folder Name="/schemas/">
+    <File Path="schemas/cli-result.schema.json" />
+  </Folder>
   <Project Path="VSExtensions.FormatXaml.Core/VSExtensions.FormatXaml.Core.csproj" />
   <Project Path="VSExtensions.FormatXaml.Tools/VSExtensions.FormatXaml.Tools.csproj" />
   <Project Path="VSExtensions.FormatXaml.VisualStudio/VSExtensions.FormatXaml.VisualStudio.csproj" />

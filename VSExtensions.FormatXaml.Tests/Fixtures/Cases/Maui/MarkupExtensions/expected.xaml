@@ -1,0 +1,12 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    x:Class="Sample.MainPage"
+    x:DataType="local:ViewModel"
+    xmlns:local="clr-namespace:Sample">
+    <Label Text="{Binding Name, StringFormat='{0:N2}, done', Converter={StaticResource Conv}}"
+        FontSize="{OnPlatform iOS=20, Android=18, Default=16}"
+        Margin="{OnIdiom Phone='4,8', Tablet='8,16'}" />
+    <Label Text="{Binding Path=Value, Source={RelativeSource AncestorType={x:Type local:ViewModel}}}"
+        TextColor="{AppThemeBinding Light={StaticResource Dark}, Dark={StaticResource Light}}"
+        Text2="a &amp; b &lt; c" />
+</ContentPage>

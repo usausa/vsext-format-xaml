@@ -1,0 +1,3 @@
+<ContentPage x:Class="Sample.MainPage">
+    <Label Text="{ProductName}" />
+</ContentPage>

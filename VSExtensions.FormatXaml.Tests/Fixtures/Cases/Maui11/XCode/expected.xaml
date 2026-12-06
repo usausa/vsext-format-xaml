@@ -1,0 +1,9 @@
+<ContentPage x:Class="Sample.MainPage"
+    xmlns:xx="http://schemas.microsoft.com/winfx/2009/xaml"
+    Title="Code">
+    <x:Code   ><![CDATA[
+        void OnClick(object s, EventArgs e) { if (a < b && c > d) { Show("<Grid   A='1'/>"); } }
+    ]]></x:Code>
+    <xx:Code><![CDATA[ var x = "{Binding}"; ]]></xx:Code>
+    <Label Text="Hello" />
+</ContentPage>

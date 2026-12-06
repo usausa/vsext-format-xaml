@@ -1,6 +1,6 @@
 # VSExtensions.FormatXaml
 
-XAML フォーマッターのプロジェクト枠です。整形・保存時整形は未実装です。
+XAML フォーマッターです。現在は P0（技術検証）の段階で、整形は未実装です。検証状況は [docs/validation/P0検証.md](docs/validation/P0検証.md) を参照してください。
 
 - Core: 整形・設定の共有処理
 - Tools: .NET Tool（`format-xaml`）
@@ -13,6 +13,4 @@ XAML フォーマッターのプロジェクト枠です。整形・保存時整
 dotnet build VSExtensions.FormatXaml.slnx -c Release
 ```
 
-Jenkins は Pipeline script from SCM の Script Path を `jenkins.txt` に設定します。`Publish/` に Tool の NuGet パッケージと VSIX を出力します。CLI は現在 `--version` のみ対応します。
-
-現在テストは0件のため、`jenkins.txt` のテスト実行に `--ignore-exit-code 8` を指定しています。テストを追加したら削除してください。
+Jenkins は Pipeline script from SCM の Script Path を `jenkins.txt` に設定します。`Publish/Extension/` に VSIX、`Publish/Tool/` に Tool の NuGet パッケージを出力します。CLI は現在 `--version` のみ対応します。

@@ -1,0 +1,8 @@
+<ContentPage x:Class="Sample.MainPage">
+    <VerticalStackLayout>
+        <Label Text="{ProductName}" />
+        <Label Text="{$'{Quantity} at {UnitPrice:C2}'}" />
+        <Label Text="{= MemberName}" IsVisible="{.IsEnabled}" />
+        <Button Clicked="{(s, e) => Count++}" Margin="{.Margin.Top}" />
+    </VerticalStackLayout>
+</ContentPage>
