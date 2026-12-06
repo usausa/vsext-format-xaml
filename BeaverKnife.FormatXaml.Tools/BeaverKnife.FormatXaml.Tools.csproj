@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>format-xaml</ToolCommandName>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>BeaverKnife.FormatXaml.Tool</PackageId>
+    <Title>Format XAML</Title>
+    <Description>XAML formatter command-line tool.</Description>
+    <PackageTags>xaml formatter tools</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../BeaverKnife.FormatXaml.Core/BeaverKnife.FormatXaml.Core.csproj" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

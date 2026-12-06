@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path=".globalconfig" />
+    <File Path="AGENTS.md" />
+    <File Path="CodeCoverage.runsettings" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+    <File Path="BeaverKnife.FormatXaml.sln.DotSettings" />
+  </Folder>
+  <Folder Name="/schemas/">
+    <File Path="schemas/cli-result.schema.json" />
+  </Folder>
+  <Project Path="BeaverKnife.FormatXaml.Core/BeaverKnife.FormatXaml.Core.csproj" />
+  <Project Path="BeaverKnife.FormatXaml.Tools/BeaverKnife.FormatXaml.Tools.csproj" />
+  <Project Path="BeaverKnife.FormatXaml.VisualStudio/BeaverKnife.FormatXaml.VisualStudio.csproj" />
+  <Project Path="BeaverKnife.FormatXaml.Tests/BeaverKnife.FormatXaml.Tests.csproj" />
+</Solution>

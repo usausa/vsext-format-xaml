@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "BeaverKnife.FormatXaml.Tools": {
+      "commandName": "Project",
+      "commandLineArgs": "--version"
+    }
+  }
+}
