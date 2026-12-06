@@ -16,6 +16,8 @@ public sealed record FormatterOptions
 
     public bool FirstAttributeOnSameLine { get; init; } = true;
 
+    public bool FillFirstLine { get; init; }
+
     public AttributeIndent AttributeIndent { get; init; } = AttributeIndent.Align;
 
     public IReadOnlyList<string> NoWrapElements { get; init; } = [];
@@ -23,6 +25,10 @@ public sealed record FormatterOptions
     public bool SeparateAttributeGroups { get; init; }
 
     public IReadOnlyList<string> AttributeGroups { get; init; } = [];
+
+    public bool SortAttributes { get; init; }
+
+    public bool SortAttributesByName { get; init; }
 
     public int? MaxLineLength { get; init; }
 

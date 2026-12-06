@@ -47,6 +47,7 @@ format-xaml check src
 format-xaml format src --dry-run --format diff
 format-xaml format src --write
 format-xaml config show src/MainPage.xaml
+format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 ```
 
 | Command | Description |
@@ -54,6 +55,7 @@ format-xaml config show src/MainPage.xaml
 | `check <paths>` | Check whether files need formatting |
 | `format <paths>` | Format files. Specify `--write` or `--dry-run` |
 | `config show <path>` | Show the resolved configuration for a file |
+| `config migrate <path>` | Convert `Settings.XamlStyler` to `.format-xaml.json` and report how each setting is handled. `--output <path>` writes a new file |
 
 | Option | Description |
 |---|---|
@@ -63,6 +65,7 @@ format-xaml config show src/MainPage.xaml
 | `--dialect <auto\|xml\|maui11\|avalonia>` | XAML dialect |
 | `--exclude <pattern>` | Glob pattern of paths to exclude |
 | `--stdin-filename <path>` | Path used for configuration when reading from stdin (`-`) |
+| `--output <path>` | Write the converted configuration to a new file (`config migrate`) |
 
 | Exit code | Meaning |
 |---|---|
@@ -71,7 +74,7 @@ format-xaml config show src/MainPage.xaml
 | `2` | Error |
 | `130` | Canceled |
 
-JSON report schemas: [cli-result](https://github.com/usausa/vsext-format-xaml/blob/main/schemas/cli-result.schema.json), [config-show](https://github.com/usausa/vsext-format-xaml/blob/main/schemas/config-show.schema.json)
+JSON report schemas: [cli-result](https://github.com/usausa/vsext-format-xaml/blob/main/schemas/cli-result.schema.json), [config-show](https://github.com/usausa/vsext-format-xaml/blob/main/schemas/config-show.schema.json), [config-migrate](https://github.com/usausa/vsext-format-xaml/blob/main/schemas/config-migrate.schema.json)
 
 ## Configuration
 
@@ -86,10 +89,13 @@ Comments and trailing commas are allowed. The command-line options take preceden
   "maxAttributesOnOneLine": 2,
   "maxAttributesPerLine": 1,
   "firstAttributeOnSameLine": true,
+  "fillFirstLine": false,
   "attributeIndent": "align",
   "noWrapElements": [ "Setter" ],
   "separateAttributeGroups": true,
   "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
+  "sortAttributes": false,
+  "sortAttributesByName": false,
   "maxLineLength": 120,
   "closingBracketOnNewLine": false,
   "spaceBeforeClosingSlash": true,
@@ -107,14 +113,19 @@ Comments and trailing commas are allowed. The command-line options take preceden
 | `maxAttributesOnOneLine` | `2` | Wrap when the number of attributes exceeds this value |
 | `maxAttributesPerLine` | `1` | Attributes per line after wrapping (`null` for unlimited) |
 | `firstAttributeOnSameLine` | `true` | Keep the first attribute on the element line |
+| `fillFirstLine` | `false` | Continue the first attribute line by the same rules as the following lines |
 | `attributeIndent` | `align` | `align`: align with the first attribute, `indent`: one indent from the element line |
 | `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
 | `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
-| `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins. Attributes are not reordered |
+| `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins |
+| `sortAttributes` | `false` | Sort attributes in the order of `attributeGroups`, then the order of patterns in the group. Requires `attributeGroups` |
+| `sortAttributesByName` | `false` | Sort attributes matched by the same pattern by name. `false` keeps the written order |
 | `maxLineLength` | `null` | Start a new line when a continuation line exceeds this length. Does not wrap elements by itself |
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `dialect` | `auto` | `auto`, `xml`, `maui11` (MAUI 11 implicit namespaces) or `avalonia` |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
+
+XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.
 
 See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/main/docs/configuration-examples.md) for the output of each setting.

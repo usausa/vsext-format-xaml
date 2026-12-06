@@ -4,6 +4,7 @@ using System.Globalization;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Tools.Migration;
 
 internal static class TextReportWriter
 {
@@ -66,6 +67,37 @@ internal static class TextReportWriter
         }
 
         WriteDiagnostics(writer, diagnostics, null);
+    }
+
+    public static void WriteMigration(TextWriter writer, string? output, MigrationResult? result, IReadOnlyList<Diagnostic> diagnostics)
+    {
+        foreach (var item in result?.Items ?? [])
+        {
+            var source = item.Line is { } line ? String.Format(CultureInfo.InvariantCulture, "line {0}", line) : "default";
+            var text = JsonReportWriter.ToName(item.Status).PadRight(12) + item.Key + " = " + item.Value + " (" + source + ")";
+            if (item.Target is not null)
+            {
+                text += " -> " + item.Target;
+            }
+
+            if (item.Message is not null)
+            {
+                text += ": " + item.Message;
+            }
+
+            writer.WriteLine(text);
+        }
+
+        WriteDiagnostics(writer, diagnostics, null);
+        if (output is not null)
+        {
+            writer.WriteLine("output = " + output);
+        }
+        else if (result?.Configuration is { } configuration)
+        {
+            writer.WriteLine();
+            writer.Write(ConfigurationJsonWriter.ToText(configuration));
+        }
     }
 
     public static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path)

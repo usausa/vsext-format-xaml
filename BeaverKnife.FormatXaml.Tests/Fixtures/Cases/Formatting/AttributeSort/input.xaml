@@ -1,0 +1,12 @@
+<ContentPage Title="Main" x:DataType="local:MainViewModel" x:Class="Sample.MainPage" xmlns:local="clr-namespace:Sample" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns="http://schemas.microsoft.com/dotnet/2021/maui">
+    <ContentPage.Resources>
+        <Style TargetType="Label" x:Key="Caption">
+            <Setter Value="12" Property="FontSize" />
+        </Style>
+    </ContentPage.Resources>
+    <Grid RowSpacing="8" Padding="16" ColumnDefinitions="*,Auto" RowDefinitions="Auto,*">
+        <Label Style="{StaticResource Caption}" TextColor="Gray" FontSize="20" Text="{Binding Title}" Margin="0,0,0,8" Grid.ColumnSpan="2" Grid.Column="0" Grid.Row="0" x:Name="TitleLabel" />
+        <Button IsEnabled="{Binding CanSave}" Command="{Binding SaveCommand}" Text="Save" HeightRequest="40" WidthRequest="120" Grid.Column="1" Grid.Row="1" />
+        <Label xml:space="preserve" Text="Keep" Grid.Row="1">  As is  </Label>
+    </Grid>
+</ContentPage>

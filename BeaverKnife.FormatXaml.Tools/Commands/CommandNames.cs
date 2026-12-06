@@ -7,4 +7,6 @@ internal static class CommandNames
     public const string Format = "format";
 
     public const string Config = "config";
+
+    public const string Migrate = "migrate";
 }

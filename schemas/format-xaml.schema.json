@@ -4,8 +4,16 @@
   "title": "format-xaml configuration (.format-xaml.json)",
   "type": "object",
   "additionalProperties": false,
-  "if": { "properties": { "separateAttributeGroups": { "const": true } }, "required": [ "separateAttributeGroups" ] },
-  "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] },
+  "allOf": [
+    {
+      "if": { "properties": { "separateAttributeGroups": { "const": true } }, "required": [ "separateAttributeGroups" ] },
+      "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] }
+    },
+    {
+      "if": { "properties": { "sortAttributes": { "const": true } }, "required": [ "sortAttributes" ] },
+      "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] }
+    }
+  ],
   "properties": {
     "$schema": { "type": "string" },
     "indentStyle": { "enum": [ "space", "tab" ], "default": "space" },
@@ -15,6 +23,7 @@
     "maxAttributesOnOneLine": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 2 },
     "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": 1 },
     "firstAttributeOnSameLine": { "type": "boolean", "default": true },
+    "fillFirstLine": { "type": "boolean", "default": false, "description": "Continue the first attribute line with more attributes. Requires firstAttributeOnSameLine." },
     "attributeIndent": { "enum": [ "align", "indent" ], "default": "align" },
     "noWrapElements": {
       "type": "array",
@@ -31,6 +40,8 @@
       "default": [],
       "description": "Attribute groups. Each item is a comma-separated list of name patterns with '*' and '?'."
     },
+    "sortAttributes": { "type": "boolean", "default": false, "description": "Sort attributes in the order of attributeGroups. Requires attributeGroups." },
+    "sortAttributesByName": { "type": "boolean", "default": false, "description": "Sort attributes matched by the same pattern by name." },
     "maxLineLength": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum line length in wrapped elements." },
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },

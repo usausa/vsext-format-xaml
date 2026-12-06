@@ -4,10 +4,12 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Tools.Files;
+using BeaverKnife.FormatXaml.Tools.Migration;
 using BeaverKnife.FormatXaml.Tools.Reports;
 
 internal sealed class CliApplication
@@ -65,6 +67,16 @@ internal sealed class CliApplication
         Description = "Target file path."
     };
 
+    private readonly Argument<string> settingsPathArgument = new("path")
+    {
+        Description = "Settings.XamlStyler file path."
+    };
+
+    private readonly Option<string?> outputOption = new("--output")
+    {
+        Description = "Write the configuration to a new file."
+    };
+
     private readonly RootCommand rootCommand;
 
     public CliApplication(CliEnvironment environment)
@@ -92,9 +104,18 @@ internal sealed class CliApplication
         };
         showCommand.SetAction((parseResult, _) => Task.FromResult(RunConfigShow(parseResult)));
 
+        var migrateCommand = new Command(CommandNames.Migrate, "Convert Settings.XamlStyler to .format-xaml.json.")
+        {
+            settingsPathArgument,
+            outputOption,
+            formatOption
+        };
+        migrateCommand.SetAction((parseResult, _) => Task.FromResult(RunConfigMigrate(parseResult)));
+
         var configCommand = new Command(CommandNames.Config, "Configuration commands.")
         {
-            showCommand
+            showCommand,
+            migrateCommand
         };
 
         rootCommand = new RootCommand("Format XAML.")
@@ -264,6 +285,64 @@ internal sealed class CliApplication
         return configuration.Diagnostics.Any(static x => x.Severity == DiagnosticSeverity.Error) ? ExitCodes.Error : ExitCodes.Success;
     }
 
+    private int RunConfigMigrate(ParseResult parseResult)
+    {
+        var format = parseResult.GetValue(formatOption) ?? FormatText;
+        if (format == FormatDiff)
+        {
+            return WriteArgumentErrors(parseResult, ["--format diff is only available with format --dry-run."]);
+        }
+
+        var path = Path.GetFullPath(parseResult.GetValue(settingsPathArgument)!, environment.CurrentDirectory);
+        var source = PathDisplay.ToDisplay(path, environment.CurrentDirectory);
+        var diagnostics = new List<Diagnostic>();
+        var entries = XamlStylerReader.Read(path, source, diagnostics);
+        var result = entries is null ? null : XamlStylerMigrator.Migrate(entries, source);
+        diagnostics.AddRange(result?.Diagnostics ?? []);
+
+        string? output = null;
+        if ((parseResult.GetValue(outputOption) is { } outputPath) && (result?.Configuration is { } configuration))
+        {
+            var fullOutputPath = Path.GetFullPath(outputPath, environment.CurrentDirectory);
+            output = PathDisplay.ToDisplay(fullOutputPath, environment.CurrentDirectory);
+            if (WriteNewFile(fullOutputPath, ConfigurationJsonWriter.ToText(configuration)) is { } message)
+            {
+                diagnostics.Add(XamlStylerReader.CreateError(DiagnosticCodes.NotWritable, message, output, null));
+                output = null;
+            }
+        }
+
+        if (format == FormatJson)
+        {
+            JsonReportWriter.WriteMigration(environment.Output, source, output, result, diagnostics, ToolVersion);
+        }
+        else
+        {
+            TextReportWriter.WriteMigration(environment.Output, output, result, diagnostics);
+        }
+
+        return diagnostics.Any(static x => x.Severity == DiagnosticSeverity.Error) ? ExitCodes.Error : ExitCodes.Success;
+    }
+
+    private static string? WriteNewFile(string path, string content)
+    {
+        if (File.Exists(path))
+        {
+            return "The file already exists.";
+        }
+
+        try
+        {
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            stream.Write(new UTF8Encoding(false).GetBytes(content));
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+    }
+
     private int WriteArgumentErrors(ParseResult parseResult, IEnumerable<string> messages)
     {
         var diagnostics = messages
@@ -282,6 +361,12 @@ internal sealed class CliApplication
             if (command == "show")
             {
                 JsonReportWriter.WriteConfiguration(environment.Output, null, null, diagnostics, ToolVersion);
+                return ExitCodes.Error;
+            }
+
+            if (command == CommandNames.Migrate)
+            {
+                JsonReportWriter.WriteMigration(environment.Output, null, null, null, diagnostics, ToolVersion);
                 return ExitCodes.Error;
             }
         }

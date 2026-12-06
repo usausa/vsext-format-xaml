@@ -8,6 +8,8 @@ internal static class SchemaValidator
 
     public const string ConfigShow = "config-show.schema.json";
 
+    public const string ConfigMigrate = "config-migrate.schema.json";
+
     public const string Configuration = "format-xaml.schema.json";
 
     public static JsonValidator Create(string fileName)
@@ -16,6 +18,11 @@ internal static class SchemaValidator
         if (fileName != CliResult)
         {
             validator.AddExternalDocument(Read(CliResult));
+        }
+
+        if (fileName == ConfigMigrate)
+        {
+            validator.AddExternalDocument(Read(Configuration));
         }
 
         return validator;

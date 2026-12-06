@@ -89,10 +89,34 @@ public sealed class OptionsResolverTests
     }
 
     [Fact]
-    public void SeparateAttributeGroupsRequiresGroups()
+    public void SortKeysAreApplied()
     {
         using var temp = new TempDirectory();
-        var config = temp.Write(ConfigurationKeys.FileName, "{\n  \"separateAttributeGroups\": true,\n  \"attributeGroups\": []\n}\n");
+        temp.Write(ConfigurationKeys.FileName, """
+            {
+              "fillFirstLine": true,
+              "attributeGroups": [ "x:Name", "*" ],
+              "sortAttributes": true,
+              "sortAttributesByName": true
+            }
+            """);
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        var options = Assert.IsType<FormatterOptions>(result.Options);
+        Assert.True(options.FillFirstLine);
+        Assert.True(options.SortAttributes);
+        Assert.True(options.SortAttributesByName);
+    }
+
+    [Theory]
+    [InlineData(ConfigurationKeys.SeparateAttributeGroups)]
+    [InlineData(ConfigurationKeys.SortAttributes)]
+    public void AttributeGroupsAreRequired(string key)
+    {
+        using var temp = new TempDirectory();
+        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  \"{key}\": true,\n  \"attributeGroups\": []\n}}\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
@@ -194,6 +218,9 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.MaxLineLength, "1.5")]
     [InlineData(ConfigurationKeys.ClosingBracketOnNewLine, "1")]
     [InlineData(ConfigurationKeys.SpaceBeforeClosingSlash, "null")]
+    [InlineData(ConfigurationKeys.FillFirstLine, "1")]
+    [InlineData(ConfigurationKeys.SortAttributes, "\"true\"")]
+    [InlineData(ConfigurationKeys.SortAttributesByName, "null")]
     [InlineData(ConfigurationKeys.Dialect, "\"wpf\"")]
     [InlineData(ConfigurationKeys.Dialect, "{}")]
     [InlineData(ConfigurationKeys.Exclude, "\"obj\"")]

@@ -16,11 +16,11 @@ public sealed class AttributeGroupMatcher
 
     private const int AnyScore = 1;
 
-    private readonly Dictionary<string, int> exact = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AttributeRank> exact = new(StringComparer.Ordinal);
 
     private readonly List<WildcardRule> wildcards = [];
 
-    private readonly Dictionary<string, int> cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AttributeRank> cache = new(StringComparer.Ordinal);
 
     private AttributeGroupMatcher(int groupCount)
     {
@@ -47,9 +47,9 @@ public sealed class AttributeGroupMatcher
                 throw new ArgumentException($"The number of attribute patterns exceeds {MaxPatterns}.", nameof(groups));
             }
 
-            foreach (var pattern in patterns)
+            for (var priority = 0; priority < patterns.Count; priority++)
             {
-                matcher.Add(pattern, group, matcher.wildcards.Count + matcher.exact.Count);
+                matcher.Add(patterns[priority], new AttributeRank(group, priority), matcher.wildcards.Count + matcher.exact.Count);
             }
         }
 
@@ -74,7 +74,9 @@ public sealed class AttributeGroupMatcher
         return patterns;
     }
 
-    public int GetGroup(ReadOnlySpan<char> name)
+    public int GetGroup(ReadOnlySpan<char> name) => GetRank(name).Group;
+
+    public AttributeRank GetRank(ReadOnlySpan<char> name)
     {
         var lookup = cache.GetAlternateLookup<ReadOnlySpan<char>>();
         if (lookup.TryGetValue(name, out var cached))
@@ -83,9 +85,9 @@ public sealed class AttributeGroupMatcher
         }
 
         var text = name.ToString();
-        var group = Match(text);
-        cache[text] = group;
-        return group;
+        var rank = Match(text);
+        cache[text] = rank;
+        return rank;
     }
 
     private static bool IsValidPattern(string pattern)
@@ -170,24 +172,24 @@ public sealed class AttributeGroupMatcher
         return p == pattern.Length;
     }
 
-    private void Add(string pattern, int group, int order)
+    private void Add(string pattern, AttributeRank rank, int order)
     {
         var score = GetScore(pattern);
         if (score == ExactScore)
         {
-            exact.TryAdd(pattern, group);
+            exact.TryAdd(pattern, rank);
             return;
         }
 
         var (prefix, local) = Split(pattern);
-        wildcards.Add(new WildcardRule(prefix, local, group, score, order));
+        wildcards.Add(new WildcardRule(prefix, local, rank, score, order));
     }
 
-    private int Match(string name)
+    private AttributeRank Match(string name)
     {
-        if (exact.TryGetValue(name, out var group))
+        if (exact.TryGetValue(name, out var rank))
         {
-            return group;
+            return rank;
         }
 
         var (prefix, local) = Split(name);
@@ -200,11 +202,11 @@ public sealed class AttributeGroupMatcher
                 continue;
             }
 
-            return rule.Group;
+            return rule.Rank;
         }
 
-        return GroupCount;
+        return new AttributeRank(GroupCount, 0);
     }
 
-    private sealed record WildcardRule(string? Prefix, string Local, int Group, int Score, int Order);
+    private sealed record WildcardRule(string? Prefix, string Local, AttributeRank Rank, int Score, int Order);
 }

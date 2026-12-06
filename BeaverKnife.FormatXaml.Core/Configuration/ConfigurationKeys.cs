@@ -20,6 +20,8 @@ public static class ConfigurationKeys
 
     public const string FirstAttributeOnSameLine = "firstAttributeOnSameLine";
 
+    public const string FillFirstLine = "fillFirstLine";
+
     public const string AttributeIndent = "attributeIndent";
 
     public const string NoWrapElements = "noWrapElements";
@@ -27,6 +29,10 @@ public static class ConfigurationKeys
     public const string SeparateAttributeGroups = "separateAttributeGroups";
 
     public const string AttributeGroups = "attributeGroups";
+
+    public const string SortAttributes = "sortAttributes";
+
+    public const string SortAttributesByName = "sortAttributesByName";
 
     public const string MaxLineLength = "maxLineLength";
 
@@ -47,10 +53,13 @@ public static class ConfigurationKeys
         MaxAttributesOnOneLine,
         MaxAttributesPerLine,
         FirstAttributeOnSameLine,
+        FillFirstLine,
         AttributeIndent,
         NoWrapElements,
         SeparateAttributeGroups,
         AttributeGroups,
+        SortAttributes,
+        SortAttributesByName,
         MaxLineLength,
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,

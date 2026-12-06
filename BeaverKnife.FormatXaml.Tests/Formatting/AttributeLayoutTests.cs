@@ -119,6 +119,33 @@ public sealed class AttributeLayoutTests
     }
 
     [Theory]
+    [InlineData(2, null, "<Grid A=\"1\" B=\"2\"\n      C=\"3\" D=\"4\" />")]
+    [InlineData(4, null, "<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />")]
+    [InlineData(null, 17, "<Grid A=\"1\" B=\"2\"\n      C=\"3\" D=\"4\" />")]
+    public void FillFirstLine(int? perLine, int? maxLineLength, string expected)
+    {
+        var options = FormatterOptions.Default with { MaxAttributesOnOneLine = 1, MaxAttributesPerLine = perLine, MaxLineLength = maxLineLength, FillFirstLine = true };
+
+        Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
+    }
+
+    [Fact]
+    public void FillFirstLineWithGroups()
+    {
+        var options = GroupOptions with { FillFirstLine = true, AttributeGroups = ["A, B", "*"] };
+
+        Assert.Equal("<Grid A=\"1\" B=\"2\"\n    C=\"3\" D=\"4\" />", Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
+    }
+
+    [Fact]
+    public void FillFirstLineRequiresFirstAttributeOnSameLine()
+    {
+        var options = FormatterOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = false };
+
+        Assert.Equal(Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", options), Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", options with { FillFirstLine = true }));
+    }
+
+    [Theory]
     [InlineData("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\">\n  </Grid>\n</Window>", "<Window>\n  <Grid A=\"1\"\n        B=\"2\"\n        C=\"3\"\n  >\n  </Grid>\n</Window>")]
     [InlineData("<Grid A=\"1\" B=\"2\" C=\"3\" />", "<Grid A=\"1\"\n      B=\"2\"\n      C=\"3\"\n/>")]
     [InlineData("\t<Grid A=\"1\" B=\"2\" C=\"3\" />", "\t<Grid A=\"1\"\n\t      B=\"2\"\n\t      C=\"3\"\n\t/>")]

@@ -1,0 +1,472 @@
+namespace BeaverKnife.FormatXaml.Tools.Migration;
+
+using System.Globalization;
+using System.Text.Json;
+
+using BeaverKnife.FormatXaml.Core.Configuration;
+using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Core.Formatting;
+
+internal static class XamlStylerMigrator
+{
+    private const string IndentSize = "IndentSize";
+    private const string IndentWithTabs = "IndentWithTabs";
+    private const string AttributesTolerance = "AttributesTolerance";
+    private const string KeepFirstAttributeOnSameLine = "KeepFirstAttributeOnSameLine";
+    private const string MaxAttributeCharactersPerLine = "MaxAttributeCharactersPerLine";
+    private const string MaxAttributesPerLine = "MaxAttributesPerLine";
+    private const string NewlineExemptionElements = "NewlineExemptionElements";
+    private const string SeparateByGroups = "SeparateByGroups";
+    private const string AttributeIndentation = "AttributeIndentation";
+    private const string AttributeIndentationStyle = "AttributeIndentationStyle";
+    private const string RemoveDesignTimeReferences = "RemoveDesignTimeReferences";
+    private const string EnableAttributeReordering = "EnableAttributeReordering";
+    private const string AttributeOrderingRuleGroups = "AttributeOrderingRuleGroups";
+    private const string FirstLineAttributes = "FirstLineAttributes";
+    private const string OrderAttributesByName = "OrderAttributesByName";
+    private const string PutEndingBracketOnNewLine = "PutEndingBracketOnNewLine";
+    private const string RemoveEndingTagOfEmptyElement = "RemoveEndingTagOfEmptyElement";
+    private const string SpaceBeforeClosingSlash = "SpaceBeforeClosingSlash";
+    private const string RootElementLineBreakRule = "RootElementLineBreakRule";
+    private const string ReorderVsm = "ReorderVSM";
+    private const string ReorderGridChildren = "ReorderGridChildren";
+    private const string ReorderCanvasChildren = "ReorderCanvasChildren";
+    private const string ReorderSetters = "ReorderSetters";
+    private const string FormatMarkupExtension = "FormatMarkupExtension";
+    private const string NoNewLineMarkupExtensions = "NoNewLineMarkupExtensions";
+    private const string ThicknessSeparator = "ThicknessSeparator";
+    private const string ThicknessAttributes = "ThicknessAttributes";
+    private const string FormatOnSave = "FormatOnSave";
+    private const string SaveAndCloseOnFormat = "SaveAndCloseOnFormat";
+    private const string CommentPadding = "CommentPadding";
+    private const string IgnoreDesignTimeReferencePrefix = "IgnoreDesignTimeReferencePrefix";
+    private const string SuppressProcessing = "SuppressProcessing";
+
+    private const string SameBehavior = "Same as this tool.";
+    private const string VisualStudioSetting = "Uses the Visual Studio setting.";
+    private const string ChildrenNotReordered = "Child elements are not reordered.";
+    private const string ValuesNotChanged = "Attribute values are not changed.";
+
+    private static readonly Setting[] Settings =
+    [
+        new(IndentSize, SettingKind.Integer, -1),
+        new(IndentWithTabs, SettingKind.NullableBoolean, null),
+        new(AttributesTolerance, SettingKind.Integer, 2),
+        new(KeepFirstAttributeOnSameLine, SettingKind.Boolean, false),
+        new(MaxAttributeCharactersPerLine, SettingKind.Integer, 0),
+        new(MaxAttributesPerLine, SettingKind.Integer, 1),
+        new(NewlineExemptionElements, SettingKind.Text, "RadialGradientBrush, GradientStop, LinearGradientBrush, ScaleTransform, SkewTransform, RotateTransform, TranslateTransform, Trigger, Condition, Setter"),
+        new(SeparateByGroups, SettingKind.Boolean, false),
+        new(AttributeIndentation, SettingKind.Integer, 0),
+        new(AttributeIndentationStyle, SettingKind.Enumeration, 1, ["Mixed", "Spaces"]),
+        new(RemoveDesignTimeReferences, SettingKind.Boolean, false),
+        new(EnableAttributeReordering, SettingKind.Boolean, true),
+        new(AttributeOrderingRuleGroups, SettingKind.TextArray, new[]
+        {
+            "x:Class",
+            "xmlns, xmlns:x",
+            "xmlns:*",
+            "x:Key, Key, x:Name, Name, x:Uid, Uid, Title",
+            "Grid.Row, Grid.RowSpan, Grid.Column, Grid.ColumnSpan, Canvas.Left, Canvas.Top, Canvas.Right, Canvas.Bottom",
+            "Width, Height, MinWidth, MinHeight, MaxWidth, MaxHeight",
+            "Margin, Padding, HorizontalAlignment, VerticalAlignment, HorizontalContentAlignment, VerticalContentAlignment, Panel.ZIndex",
+            "*:*, *",
+            "PageSource, PageIndex, Offset, Color, TargetName, Property, Value, StartPoint, EndPoint",
+            "mc:Ignorable, d:IsDataSource, d:LayoutOverrides, d:IsStaticText",
+            "Storyboard.*, From, To, Duration"
+        }),
+        new(FirstLineAttributes, SettingKind.Text, string.Empty),
+        new(OrderAttributesByName, SettingKind.Boolean, true),
+        new(PutEndingBracketOnNewLine, SettingKind.Boolean, false),
+        new(RemoveEndingTagOfEmptyElement, SettingKind.Boolean, true),
+        new(SpaceBeforeClosingSlash, SettingKind.Boolean, true),
+        new(RootElementLineBreakRule, SettingKind.Enumeration, 0, ["Default", "Always", "Never"]),
+        new(ReorderVsm, SettingKind.Enumeration, 2, ["None", "First", "Last"]),
+        new(ReorderGridChildren, SettingKind.Boolean, false),
+        new(ReorderCanvasChildren, SettingKind.Boolean, false),
+        new(ReorderSetters, SettingKind.Enumeration, 0, ["None", "Property", "TargetName", "TargetNameThenProperty"]),
+        new(FormatMarkupExtension, SettingKind.Boolean, true),
+        new(NoNewLineMarkupExtensions, SettingKind.Text, "x:Bind, Binding"),
+        new(ThicknessSeparator, SettingKind.Enumeration, 2, ["None", "Space", "Comma"]),
+        new(ThicknessAttributes, SettingKind.Text, "Margin, Padding, BorderThickness, ThumbnailClipMargin"),
+        new(FormatOnSave, SettingKind.Boolean, true),
+        new(SaveAndCloseOnFormat, SettingKind.Boolean, true),
+        new(CommentPadding, SettingKind.Integer, 2),
+        new(IgnoreDesignTimeReferencePrefix, SettingKind.Boolean, false),
+        new(SuppressProcessing, SettingKind.Boolean, false)
+    ];
+
+    private enum SettingKind
+    {
+        Integer,
+        Boolean,
+        NullableBoolean,
+        Text,
+        TextArray,
+        Enumeration
+    }
+
+    public static MigrationResult Migrate(IReadOnlyList<XamlStylerEntry> entries, string displayPath)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var values = Settings.ToDictionary(static x => x.Name, static x => new SettingValue(x, x.Default, null, false), StringComparer.Ordinal);
+        var unknown = new List<MigrationItem>();
+        var lines = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+        {
+            if (!lines.TryAdd(entry.Key, entry.Line))
+            {
+                diagnostics.Add(XamlStylerReader.CreateError(DiagnosticCodes.InvalidConfiguration, String.Format(CultureInfo.InvariantCulture, "Duplicate key '{0}' (line {1}).", entry.Key, lines[entry.Key]), displayPath, entry.Line));
+                continue;
+            }
+
+            var setting = Array.Find(Settings, x => x.Name.Equals(entry.Key, StringComparison.OrdinalIgnoreCase));
+            if (setting is null)
+            {
+                unknown.Add(new MigrationItem(entry.Key, entry.Value.GetRawText(), entry.Line, MigrationStatus.Unknown, null, "Not a XAML Styler setting."));
+                continue;
+            }
+
+            if (!TryParse(setting, entry.Value, out var value))
+            {
+                diagnostics.Add(XamlStylerReader.CreateError(DiagnosticCodes.InvalidConfiguration, String.Format(CultureInfo.InvariantCulture, "Invalid value for '{0}'.", setting.Name), displayPath, entry.Line));
+                continue;
+            }
+
+            values[setting.Name] = new SettingValue(setting, value, entry.Line, entry.HasRawControlCharacter);
+        }
+
+        var context = new Context(values);
+        var groups = ConvertGroups((string[])values[AttributeOrderingRuleGroups].Value!);
+        if ((groups.Groups.Count > AttributeGroupMatcher.MaxGroups) || (groups.Groups.Sum(static x => x.Split(',').Length) > AttributeGroupMatcher.MaxPatterns))
+        {
+            diagnostics.Add(XamlStylerReader.CreateError(DiagnosticCodes.LimitExceeded, String.Format(CultureInfo.InvariantCulture, "'{0}' exceeds the limits of '{1}'.", AttributeOrderingRuleGroups, ConfigurationKeys.AttributeGroups), displayPath, values[AttributeOrderingRuleGroups].Line));
+        }
+
+        ConvertLayout(context);
+        ConvertGroupSettings(context, groups);
+        ConvertOthers(context);
+        context.Items.Sort(static (x, y) => GetIndex(x.Key).CompareTo(GetIndex(y.Key)));
+        context.Items.AddRange(unknown);
+
+        if (diagnostics.Count > 0)
+        {
+            return new MigrationResult(context.Items, null, diagnostics);
+        }
+
+        var configuration = ConfigurationKeys.All
+            .Where(context.Configuration.ContainsKey)
+            .Select(x => new KeyValuePair<string, object?>(x, context.Configuration[x]))
+            .ToList();
+        return new MigrationResult(context.Items, configuration, diagnostics);
+    }
+
+    private static void ConvertLayout(Context context)
+    {
+        var indentSize = (int)context[IndentSize].Value!;
+        if (indentSize > 0)
+        {
+            context.Add(IndentSize, MigrationStatus.Converted, null, (ConfigurationKeys.IndentSize, indentSize));
+        }
+        else
+        {
+            context.Add(IndentSize, MigrationStatus.Ignored, VisualStudioSetting);
+        }
+
+        var tabs = (bool?)context[IndentWithTabs].Value;
+        if (tabs is { } useTabs)
+        {
+            context.Add(IndentWithTabs, MigrationStatus.Converted, null, (ConfigurationKeys.IndentStyle, useTabs ? "tab" : "space"));
+        }
+        else
+        {
+            context.Add(IndentWithTabs, MigrationStatus.Ignored, VisualStudioSetting);
+        }
+
+        context.Add(AttributesTolerance, MigrationStatus.Converted, null, (ConfigurationKeys.MaxAttributesOnOneLine, Math.Max(0, (int)context[AttributesTolerance].Value!)));
+
+        var keepFirst = (bool)context[KeepFirstAttributeOnSameLine].Value!;
+        context.Add(KeepFirstAttributeOnSameLine, MigrationStatus.Converted, null, (ConfigurationKeys.FirstAttributeOnSameLine, keepFirst), (ConfigurationKeys.FillFirstLine, keepFirst));
+
+        var maxCharacters = (int)context[MaxAttributeCharactersPerLine].Value!;
+        if (maxCharacters > 0)
+        {
+            context.Add(MaxAttributeCharactersPerLine, MigrationStatus.Approximate, "The line length includes the indentation.", (ConfigurationKeys.MaxLineLength, maxCharacters));
+        }
+        else
+        {
+            context.Add(MaxAttributeCharactersPerLine, MigrationStatus.Converted, null, (ConfigurationKeys.MaxLineLength, null));
+        }
+
+        var perLine = (int)context[MaxAttributesPerLine].Value!;
+        context.Add(MaxAttributesPerLine, MigrationStatus.Converted, null, (ConfigurationKeys.MaxAttributesPerLine, perLine < 1 ? null : perLine));
+
+        var names = SplitList((string)context[NewlineExemptionElements].Value!);
+        var valid = names.Where(XamlNames.IsValidElementName).Distinct(StringComparer.Ordinal).Take(XamlNames.MaxElementNames).ToList();
+        var skipped = names.Where(x => !XamlNames.IsValidElementName(x)).ToList();
+        context.Add(
+            NewlineExemptionElements,
+            skipped.Count == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
+            skipped.Count == 0 ? null : "Invalid names were skipped: " + String.Join(", ", skipped) + ".",
+            (ConfigurationKeys.NoWrapElements, valid));
+
+        var indentation = (int)context[AttributeIndentation].Value!;
+        if (indentation <= 0)
+        {
+            context.Add(AttributeIndentation, MigrationStatus.Converted, null, (ConfigurationKeys.AttributeIndent, "align"));
+        }
+        else if ((indentation == (indentSize > 0 ? indentSize : 4)) && (tabs != true))
+        {
+            context.Add(AttributeIndentation, MigrationStatus.Converted, null, (ConfigurationKeys.AttributeIndent, "indent"));
+        }
+        else
+        {
+            context.Add(AttributeIndentation, MigrationStatus.Approximate, String.Format(CultureInfo.InvariantCulture, "Indented by one indent level instead of {0} spaces.", indentation), (ConfigurationKeys.AttributeIndent, "indent"));
+        }
+
+        if (tabs == true)
+        {
+            context.Add(AttributeIndentationStyle, MigrationStatus.Approximate, "The aligned part is filled with spaces, and tabs in the element line are kept.");
+        }
+        else
+        {
+            context.Add(AttributeIndentationStyle, MigrationStatus.Ignored, "Only used with tab indentation.");
+        }
+
+        var bracket = (bool)context[PutEndingBracketOnNewLine].Value!;
+        context.Add(
+            PutEndingBracketOnNewLine,
+            bracket ? MigrationStatus.Approximate : MigrationStatus.Converted,
+            bracket ? "The bracket is placed at the indentation of the element line." : null,
+            (ConfigurationKeys.ClosingBracketOnNewLine, bracket));
+
+        context.Add(SpaceBeforeClosingSlash, MigrationStatus.Converted, null, (ConfigurationKeys.SpaceBeforeClosingSlash, (bool)context[SpaceBeforeClosingSlash].Value!));
+    }
+
+    private static void ConvertGroupSettings(Context context, GroupConversion groups)
+    {
+        var hasGroups = groups.Groups.Count > 0;
+        var messages = new List<string>();
+        if (groups.Skipped.Count > 0)
+        {
+            messages.Add("Invalid patterns were skipped: " + String.Join(", ", groups.Skipped) + ".");
+        }
+
+        if (groups.PrefixWildcards.Count > 0)
+        {
+            messages.Add("XAML Styler also matches prefixed names with: " + String.Join(", ", groups.PrefixWildcards) + ".");
+        }
+
+        context.Add(
+            AttributeOrderingRuleGroups,
+            messages.Count == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
+            messages.Count == 0 ? null : String.Join(" ", messages),
+            (ConfigurationKeys.AttributeGroups, groups.Groups));
+
+        AddRequiringGroups(context, SeparateByGroups, ConfigurationKeys.SeparateAttributeGroups, hasGroups);
+        AddRequiringGroups(context, EnableAttributeReordering, ConfigurationKeys.SortAttributes, hasGroups);
+        context.Add(OrderAttributesByName, MigrationStatus.Converted, null, (ConfigurationKeys.SortAttributesByName, (bool)context[OrderAttributesByName].Value!));
+    }
+
+    private static void AddRequiringGroups(Context context, string name, string key, bool hasGroups)
+    {
+        var value = (bool)context[name].Value!;
+        if (value && !hasGroups)
+        {
+            context.Add(name, MigrationStatus.Approximate, "There are no attribute groups.", (key, false));
+        }
+        else
+        {
+            context.Add(name, MigrationStatus.Converted, null, (key, value));
+        }
+    }
+
+    private static void ConvertOthers(Context context)
+    {
+        AddUnsupportedIf(context, RemoveDesignTimeReferences, "Design-time references are not removed.");
+        if (((string)context[FirstLineAttributes].Value!).Trim().Length == 0)
+        {
+            context.Add(FirstLineAttributes, MigrationStatus.Ignored, SameBehavior);
+        }
+        else
+        {
+            context.Add(FirstLineAttributes, MigrationStatus.Unsupported, "Attributes are not moved to the first line.");
+        }
+
+        AddUnsupportedIf(context, RemoveEndingTagOfEmptyElement, "Empty elements are not shortened.");
+        AddUnsupportedUnlessFirst(context, RootElementLineBreakRule, "The root element uses the same rules as other elements.");
+        AddUnsupportedUnlessFirst(context, ReorderVsm, ChildrenNotReordered);
+        AddUnsupportedIf(context, ReorderGridChildren, ChildrenNotReordered);
+        AddUnsupportedIf(context, ReorderCanvasChildren, ChildrenNotReordered);
+        AddUnsupportedUnlessFirst(context, ReorderSetters, ChildrenNotReordered);
+        AddUnsupportedIf(context, FormatMarkupExtension, ValuesNotChanged);
+        context.Add(NoNewLineMarkupExtensions, MigrationStatus.Ignored, "Only used by FormatMarkupExtension.");
+        AddUnsupportedUnlessFirst(context, ThicknessSeparator, ValuesNotChanged);
+        context.Add(ThicknessAttributes, MigrationStatus.Ignored, "Only used by ThicknessSeparator.");
+        context.Add(CommentPadding, MigrationStatus.Unsupported, "Comments are not changed.");
+        context.Add(FormatOnSave, MigrationStatus.Ignored, "Set 'Format on save' in the Visual Studio extension.");
+        context.Add(SaveAndCloseOnFormat, MigrationStatus.Ignored, "Not used by this tool.");
+        AddUnsupportedIf(context, IgnoreDesignTimeReferencePrefix, "Prefixes are not ignored when matching attribute groups.");
+        AddUnsupportedIf(context, SuppressProcessing, "Use 'exclude' to skip files.");
+    }
+
+    private static void AddUnsupportedIf(Context context, string name, string message)
+    {
+        if ((bool)context[name].Value!)
+        {
+            context.Add(name, MigrationStatus.Unsupported, message);
+        }
+        else
+        {
+            context.Add(name, MigrationStatus.Ignored, SameBehavior);
+        }
+    }
+
+    private static void AddUnsupportedUnlessFirst(Context context, string name, string message)
+    {
+        if ((int)context[name].Value! == 0)
+        {
+            context.Add(name, MigrationStatus.Ignored, SameBehavior);
+        }
+        else
+        {
+            context.Add(name, MigrationStatus.Unsupported, message);
+        }
+    }
+
+    private static GroupConversion ConvertGroups(IEnumerable<string> source)
+    {
+        var groups = new List<string>();
+        var skipped = new List<string>();
+        var wildcards = new List<string>();
+        foreach (var group in source)
+        {
+            var patterns = new List<string>();
+            foreach (var pattern in SplitList(group))
+            {
+                if (AttributeGroupMatcher.ParseGroup(pattern) is null)
+                {
+                    skipped.Add(pattern);
+                    continue;
+                }
+
+                patterns.Add(pattern);
+                if (MayMatchPrefix(pattern) && !wildcards.Contains(pattern, StringComparer.Ordinal))
+                {
+                    wildcards.Add(pattern);
+                }
+            }
+
+            if (patterns.Count > 0)
+            {
+                groups.Add(String.Join(", ", patterns));
+            }
+        }
+
+        return new GroupConversion(groups, skipped, wildcards);
+    }
+
+    private static bool MayMatchPrefix(string pattern)
+    {
+        if (pattern.Contains(':', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var wildcard = pattern.AsSpan().IndexOfAny('*', '?');
+        return (wildcard >= 0) && !pattern.AsSpan(0, wildcard).Contains('.');
+    }
+
+    private static int GetIndex(string name) => Array.FindIndex(Settings, x => x.Name == name);
+
+    private static List<string> SplitList(string value) =>
+        value.Split(',').Select(static x => x.Trim()).Where(static x => x.Length > 0).ToList();
+
+    private static bool TryParse(Setting setting, JsonElement element, out object? value)
+    {
+        value = null;
+        switch (setting.Kind)
+        {
+            case SettingKind.Integer when (element.ValueKind == JsonValueKind.Number) && element.TryGetInt32(out var number):
+                value = number;
+                return true;
+            case SettingKind.Boolean when element.ValueKind is JsonValueKind.True or JsonValueKind.False:
+            case SettingKind.NullableBoolean when element.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                value = element.GetBoolean();
+                return true;
+            case SettingKind.NullableBoolean when element.ValueKind == JsonValueKind.Null:
+                return true;
+            case SettingKind.Text when element.ValueKind == JsonValueKind.String:
+                value = element.GetString();
+                return true;
+            case SettingKind.TextArray when element.ValueKind == JsonValueKind.String:
+                value = element.GetString()!.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+                return true;
+            case SettingKind.TextArray when (element.ValueKind == JsonValueKind.Array) && element.EnumerateArray().All(static x => x.ValueKind == JsonValueKind.String):
+                value = element.EnumerateArray().Select(static x => x.GetString()!).ToArray();
+                return true;
+            case SettingKind.Enumeration when (element.ValueKind == JsonValueKind.Number) && element.TryGetInt32(out var index) && (index >= 0) && (index < setting.Names!.Length):
+                value = index;
+                return true;
+            case SettingKind.Enumeration when element.ValueKind == JsonValueKind.String:
+                var found = Array.FindIndex(setting.Names!, x => x.Equals(element.GetString(), StringComparison.OrdinalIgnoreCase));
+                value = found;
+                return found >= 0;
+            default:
+                return false;
+        }
+    }
+
+    private static string FormatValue(Setting setting, object? value) => value switch
+    {
+        null => "null",
+        bool b => b ? "true" : "false",
+        int i when setting.Kind == SettingKind.Enumeration => setting.Names![i],
+        int i => i.ToString(CultureInfo.InvariantCulture),
+        string[] items => String.Format(CultureInfo.InvariantCulture, "[{0} items]", items.Length),
+        string text => "\"" + String.Join(" ", text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)) + "\"",
+        _ => value.ToString() ?? string.Empty
+    };
+
+    private static string FormatTarget(object? value) => value switch
+    {
+        null => "null",
+        bool b => b ? "true" : "false",
+        int i => i.ToString(CultureInfo.InvariantCulture),
+        string text => "\"" + text + "\"",
+        IReadOnlyCollection<string> items => String.Format(CultureInfo.InvariantCulture, "[{0} items]", items.Count),
+        _ => value.ToString() ?? string.Empty
+    };
+
+    private sealed record Setting(string Name, SettingKind Kind, object? Default, string[]? Names = null);
+
+    private sealed record SettingValue(Setting Setting, object? Value, int? Line, bool HasRawControlCharacter);
+
+    private sealed record GroupConversion(List<string> Groups, List<string> Skipped, List<string> PrefixWildcards);
+
+    private sealed class Context(Dictionary<string, SettingValue> values)
+    {
+        public List<MigrationItem> Items { get; } = [];
+
+        public Dictionary<string, object?> Configuration { get; } = new(StringComparer.Ordinal);
+
+        public SettingValue this[string name] => values[name];
+
+        public void Add(string name, MigrationStatus status, string? message, params (string Key, object? Value)[] targets)
+        {
+            var value = values[name];
+            foreach (var (key, target) in targets)
+            {
+                Configuration[key] = target;
+            }
+
+            if (value.HasRawControlCharacter)
+            {
+                message = message is null ? "Line breaks in the string were accepted." : message + " Line breaks in the string were accepted.";
+            }
+
+            var targetText = targets.Length == 0 ? null : String.Join(", ", targets.Select(static x => x.Key + " = " + FormatTarget(x.Value)));
+            Items.Add(new MigrationItem(name, FormatValue(value.Setting, value.Value), value.Line, status, targetText, message));
+        }
+    }
+}

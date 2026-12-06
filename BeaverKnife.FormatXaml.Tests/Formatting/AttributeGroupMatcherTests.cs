@@ -88,6 +88,20 @@ public sealed class AttributeGroupMatcherTests
     }
 
     [Theory]
+    [InlineData("Grid.Row", 1, 0)]
+    [InlineData("Grid.RowSpan", 1, 1)]
+    [InlineData("Grid.Column", 1, 2)]
+    [InlineData("Margin", 2, 1)]
+    [InlineData("Text", 3, 0)]
+    [InlineData("x:Uid", 4, 0)]
+    public void RankHasPatternPosition(string name, int group, int priority)
+    {
+        var matcher = AttributeGroupMatcher.Create(["x:Name", "Grid.Row, Grid.RowSpan, Grid.Column", "Padding, Marg?n", "*"]);
+
+        Assert.Equal(new AttributeRank(group, priority), matcher.GetRank(name));
+    }
+
+    [Theory]
     [InlineData("a", new[] { "a" })]
     [InlineData("  a ,b  ", new[] { "a", "b" })]
     [InlineData("xmlns, xmlns:*", new[] { "xmlns", "xmlns:*" })]

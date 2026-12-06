@@ -13,6 +13,7 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "exclude": [ "Generated", "**/*.g.xaml" ] }""")]
     [InlineData("""{ "noWrapElements": [ "Setter", "clam:CategoryAxis" ], "separateAttributeGroups": true, "attributeGroups": [ "xmlns, xmlns:*", "Grid.Row, Grid.Ro?", "*", "*:*" ], "maxLineLength": 120, "closingBracketOnNewLine": true, "spaceBeforeClosingSlash": false }""")]
     [InlineData("""{ "separateAttributeGroups": false, "attributeGroups": [], "maxLineLength": null }""")]
+    [InlineData("""{ "fillFirstLine": true, "attributeGroups": [ "*" ], "sortAttributes": true, "sortAttributesByName": false }""")]
     public void ValidExamplesAreAccepted(string json)
     {
         Assert.True(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
@@ -48,6 +49,10 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "maxLineLength": 0 }""")]
     [InlineData("""{ "closingBracketOnNewLine": "true" }""")]
     [InlineData("""{ "spaceBeforeClosingSlash": null }""")]
+    [InlineData("""{ "fillFirstLine": 1 }""")]
+    [InlineData("""{ "sortAttributes": true }""")]
+    [InlineData("""{ "sortAttributes": true, "attributeGroups": [] }""")]
+    [InlineData("""{ "sortAttributesByName": "true" }""")]
     public void InvalidExamplesAreRejected(string json)
     {
         Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);

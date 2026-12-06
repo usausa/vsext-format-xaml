@@ -55,7 +55,10 @@ public sealed class FormattingInvariantTests
         Assert.Equal(FormatStatus.Success, second.Status);
         Assert.Empty(second.Edits);
 
-        Assert.Equal(RemoveWhitespace(fixture.Input), RemoveWhitespace(output));
+        if (!options.SortAttributes)
+        {
+            Assert.Equal(RemoveWhitespace(fixture.Input), RemoveWhitespace(output));
+        }
 
         var before = XamlScanner.Scan(fixture.Input, options.Dialect, token).Tokens;
         var after = XamlScanner.Scan(output, options.Dialect, token).Tokens;
@@ -72,9 +75,15 @@ public sealed class FormattingInvariantTests
 
             Assert.Equal(Text(fixture.Input, before[i].Name), Text(output, after[i].Name));
             Assert.Equal(before[i].IsEmptyElement, after[i].IsEmptyElement);
-            Assert.Equal(
-                before[i].Attributes.Select(x => Text(fixture.Input, x.Range)),
-                after[i].Attributes.Select(x => Text(output, x.Range)));
+            var expected = before[i].Attributes.Select(x => Text(fixture.Input, x.Range));
+            var actual = after[i].Attributes.Select(x => Text(output, x.Range));
+            if (options.SortAttributes)
+            {
+                expected = expected.Order(StringComparer.Ordinal);
+                actual = actual.Order(StringComparer.Ordinal);
+            }
+
+            Assert.Equal(expected, actual);
         }
     }
 

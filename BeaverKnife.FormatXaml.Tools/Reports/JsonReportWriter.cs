@@ -7,6 +7,7 @@ using System.Text.Json;
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Syntax;
+using BeaverKnife.FormatXaml.Tools.Migration;
 
 internal static class JsonReportWriter
 {
@@ -66,6 +67,50 @@ internal static class JsonReportWriter
             WriteDiagnostics(json, diagnostics);
         }));
     }
+
+    public static void WriteMigration(TextWriter writer, string? source, string? output, MigrationResult? result, IReadOnlyList<Diagnostic> diagnostics, string toolVersion)
+    {
+        writer.WriteLine(Build(json =>
+        {
+            WriteHeader(json, toolVersion, "migrate");
+            WriteNullableString(json, "source", source);
+            WriteNullableString(json, "output", output);
+            json.WriteStartArray("items");
+            foreach (var item in result?.Items ?? [])
+            {
+                json.WriteStartObject();
+                json.WriteString("key", item.Key);
+                json.WriteString("value", item.Value);
+                WriteNullableNumber(json, "line", item.Line);
+                json.WriteString("status", ToName(item.Status));
+                WriteNullableString(json, "target", item.Target);
+                WriteNullableString(json, "message", item.Message);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+            json.WritePropertyName("configuration");
+            if (result?.Configuration is { } configuration)
+            {
+                ConfigurationJsonWriter.Write(json, configuration);
+            }
+            else
+            {
+                json.WriteNullValue();
+            }
+
+            WriteDiagnostics(json, diagnostics);
+        }));
+    }
+
+    public static string ToName(MigrationStatus status) => status switch
+    {
+        MigrationStatus.Converted => "converted",
+        MigrationStatus.Approximate => "approximate",
+        MigrationStatus.Unsupported => "unsupported",
+        MigrationStatus.Ignored => "ignored",
+        _ => "unknown"
+    };
 
     public static string ToName(XamlDialect dialect) => dialect switch
     {

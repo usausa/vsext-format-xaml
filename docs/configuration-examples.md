@@ -102,6 +102,15 @@ Elements with more than 2 attributes are wrapped one attribute per line and alig
     Content="Save" />
 ```
 
+## fillFirstLine
+
+`"maxAttributesPerLine": 2` with `"fillFirstLine": true` puts up to 2 attributes on the first line too.
+
+```xml
+<Button Name="Save" Grid.Row="1"
+        Margin="4" Content="Save" />
+```
+
 ## attributeIndent
 
 `"indent"` indents continuation lines one level from the element line instead of aligning them with the first attribute.
@@ -155,7 +164,30 @@ With `"maxAttributesPerLine": null`, a new line is started when the group change
         Margin="4" Content="Save" />
 ```
 
-Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attributes that match no pattern form the last group. Attributes are not reordered.
+Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attributes that match no pattern form the last group.
+
+## sortAttributes / sortAttributesByName
+
+`"sortAttributes": true` with `"attributeGroups": [ "Name", "Margin", "*" ]` sorts attributes in the order of the groups. Attributes matched by the same pattern keep the written order.
+
+```xml
+<Button Name="Save"
+        Margin="4"
+        Grid.Row="1"
+        Content="Save" />
+```
+
+`"sortAttributesByName": true` sorts them by name.
+
+```xml
+<StackPanel>
+    <Button Name="Save"
+            Margin="4"
+            Content="Save"
+            Grid.Row="1" />
+    <TextBlock FontSize="20" Text="Title">Hello</TextBlock>
+</StackPanel>
+```
 
 ## maxLineLength
 

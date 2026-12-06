@@ -1,5 +1,7 @@
 namespace BeaverKnife.FormatXaml.Core.Formatting;
 
+using System.Text;
+
 using BeaverKnife.FormatXaml.Core.Options;
 using BeaverKnife.FormatXaml.Core.Syntax;
 
@@ -17,7 +19,7 @@ internal static class TagLayout
             LineBreak.Detect(source),
             options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize),
             options.NoWrapElements.Count > 0 ? new HashSet<string>(options.NoWrapElements, StringComparer.Ordinal) : null,
-            options.SeparateAttributeGroups ? AttributeGroupMatcher.Create(options.AttributeGroups) : null);
+            options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null);
         for (var i = 0; i < tokens.Count; i++)
         {
             if ((i % CancellationInterval) == 0)
@@ -41,11 +43,12 @@ internal static class TagLayout
     {
         var options = context.Options;
         var attributes = token.Attributes;
+        var order = options.SortAttributes ? GetSortedOrder(source, attributes, context) : null;
         var wrap = (options.WrapMode == WrapMode.Attributes) &&
                    (attributes.Count > options.MaxAttributesOnOneLine) &&
                    !IsNoWrapElement(source, token, context);
 
-        var previousEnd = token.Name.End;
+        var separators = new string[attributes.Count];
         var wrapped = false;
         var linePrefix = string.Empty;
         if (wrap)
@@ -58,33 +61,29 @@ internal static class TagLayout
             var previousGroup = -1;
             for (var i = 0; i < attributes.Count; i++)
             {
-                var text = source.AsSpan(attributes[i].Range.Offset, attributes[i].Range.Length);
-                var group = context.Groups?.GetGroup(source.AsSpan(attributes[i].Name.Offset, attributes[i].Name.Length)) ?? 0;
+                var attribute = attributes[order?[i] ?? i];
+                var text = source.AsSpan(attribute.Range.Offset, attribute.Range.Length);
+                var group = context.Groups?.GetGroup(source.AsSpan(attribute.Name.Offset, attribute.Name.Length)) ?? 0;
                 if (IsBreakBefore(i, onLine, group, previousGroup, column, text, options))
                 {
-                    AddEdit(source, previousEnd, attributes[i].Range.Offset, continuation, edits);
+                    separators[i] = continuation;
                     wrapped = true;
                     column = Measure(continuationColumn, text, options.TabWidth, false);
                     onLine = 1;
                 }
                 else
                 {
-                    AddEdit(source, previousEnd, attributes[i].Range.Offset, Space, edits);
+                    separators[i] = Space;
                     column = Measure(column + 1, text, options.TabWidth, false);
                     onLine++;
                 }
 
                 previousGroup = group;
-                previousEnd = attributes[i].Range.End;
             }
         }
         else
         {
-            foreach (var attribute in attributes)
-            {
-                AddEdit(source, previousEnd, attribute.Range.Offset, Space, edits);
-                previousEnd = attribute.Range.End;
-            }
+            Array.Fill(separators, Space);
         }
 
         var closeOffset = token.Range.End - (token.IsEmptyElement ? 2 : 1);
@@ -98,7 +97,70 @@ internal static class TagLayout
             closing = token.IsEmptyElement && options.SpaceBeforeClosingSlash ? Space : string.Empty;
         }
 
+        if (order is not null)
+        {
+            var builder = new StringBuilder();
+            for (var i = 0; i < attributes.Count; i++)
+            {
+                builder.Append(separators[i]).Append(source.AsSpan(attributes[order[i]].Range.Offset, attributes[order[i]].Range.Length));
+            }
+
+            builder.Append(closing);
+            AddEdit(source, token.Name.End, closeOffset, builder.ToString(), edits);
+            return;
+        }
+
+        var previousEnd = token.Name.End;
+        for (var i = 0; i < attributes.Count; i++)
+        {
+            AddEdit(source, previousEnd, attributes[i].Range.Offset, separators[i], edits);
+            previousEnd = attributes[i].Range.End;
+        }
+
         AddEdit(source, previousEnd, closeOffset, closing, edits);
+    }
+
+    private static int[]? GetSortedOrder(string source, IReadOnlyList<XamlAttributeToken> attributes, LayoutContext context)
+    {
+        if ((attributes.Count < 2) || (context.Groups is not { } groups))
+        {
+            return null;
+        }
+
+        var ranks = new AttributeRank[attributes.Count];
+        var order = new int[attributes.Count];
+        for (var i = 0; i < attributes.Count; i++)
+        {
+            ranks[i] = groups.GetRank(source.AsSpan(attributes[i].Name.Offset, attributes[i].Name.Length));
+            order[i] = i;
+        }
+
+        var byName = context.Options.SortAttributesByName;
+        Array.Sort(order, (x, y) =>
+        {
+            var result = ranks[x].Group.CompareTo(ranks[y].Group);
+            if (result == 0)
+            {
+                result = ranks[x].Priority.CompareTo(ranks[y].Priority);
+            }
+
+            if ((result == 0) && byName)
+            {
+                result = source.AsSpan(attributes[x].Name.Offset, attributes[x].Name.Length).SequenceCompareTo(source.AsSpan(attributes[y].Name.Offset, attributes[y].Name.Length));
+            }
+
+            return result != 0 ? result : x.CompareTo(y);
+        });
+
+        for (var i = 0; i < order.Length; i++)
+        {
+            if (order[i] != i)
+            {
+                return order;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsNoWrapElement(string source, XamlToken token, LayoutContext context) =>
@@ -112,7 +174,7 @@ internal static class TagLayout
             return !options.FirstAttributeOnSameLine;
         }
 
-        if ((index == 1) && options.FirstAttributeOnSameLine)
+        if ((index == 1) && options.FirstAttributeOnSameLine && !options.FillFirstLine)
         {
             return true;
         }
