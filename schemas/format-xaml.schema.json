@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/usausa/vsext-format-xaml/schemas/format-xaml.schema.json",
+  "$id": "https://raw.githubusercontent.com/usausa/vsext-format-xaml/main/schemas/format-xaml.schema.json",
   "title": "format-xaml configuration (.format-xaml.json)",
   "type": "object",
   "additionalProperties": false,

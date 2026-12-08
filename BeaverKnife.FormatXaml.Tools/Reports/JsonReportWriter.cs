@@ -48,7 +48,7 @@ internal static class JsonReportWriter
     {
         writer.WriteLine(Build(json =>
         {
-            WriteHeader(json, toolVersion, "config");
+            WriteHeader(json, toolVersion, "config show");
             WriteNullableString(json, "path", path);
             WriteNullableString(json, "configurationPath", configuration?.ConfigurationPath);
             json.WriteBoolean("excluded", configuration?.IsExcluded ?? false);
@@ -57,7 +57,7 @@ internal static class JsonReportWriter
             {
                 json.WriteStartObject();
                 json.WriteString("key", value.Key);
-                json.WriteString("value", value.Value);
+                WriteValue(json, value);
                 json.WriteString("origin", ToName(value.Origin));
                 WriteNullableString(json, "path", value.Path);
                 WriteNullableNumber(json, "line", value.Line);
@@ -73,7 +73,7 @@ internal static class JsonReportWriter
     {
         writer.WriteLine(Build(json =>
         {
-            WriteHeader(json, toolVersion, "migrate");
+            WriteHeader(json, toolVersion, "config migrate");
             WriteNullableString(json, "source", source);
             WriteNullableString(json, "output", output);
             json.WriteStartArray("items");
@@ -171,8 +171,6 @@ internal static class JsonReportWriter
             json.WriteString("code", diagnostic.Code);
             json.WriteString("severity", ToName(diagnostic.Severity));
             json.WriteString("message", diagnostic.Message);
-            json.WriteStartObject("messageArgs");
-            json.WriteEndObject();
             WriteNullableNumber(json, "line", diagnostic.Line);
             WriteNullableNumber(json, "column", diagnostic.Column);
             WriteNullableNumber(json, "offset", diagnostic.Offset);
@@ -186,11 +184,39 @@ internal static class JsonReportWriter
                 json.WriteEndObject();
             }
 
-            json.WriteNull("suggestedAction");
             json.WriteEndObject();
         }
 
         json.WriteEndArray();
+    }
+
+    private static void WriteValue(Utf8JsonWriter json, ResolvedValue value)
+    {
+        json.WritePropertyName("value");
+        switch (value.Kind)
+        {
+            case OptionValueKind.Number:
+                json.WriteRawValue(value.Value);
+                break;
+            case OptionValueKind.Boolean:
+                json.WriteBooleanValue(value.Value == "true");
+                break;
+            case OptionValueKind.Null:
+                json.WriteNullValue();
+                break;
+            case OptionValueKind.List:
+                json.WriteStartArray();
+                foreach (var item in value.Items ?? [])
+                {
+                    json.WriteStringValue(item);
+                }
+
+                json.WriteEndArray();
+                break;
+            default:
+                json.WriteStringValue(value.Value);
+                break;
+        }
     }
 
     private static void WriteNullableString(Utf8JsonWriter json, string name, string? value)

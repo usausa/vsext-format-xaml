@@ -153,9 +153,8 @@ public static class XamlFormatter
     private static Dictionary<int, int> GetAttributeRegions(ReadOnlySpan<XamlToken> tokens)
     {
         var regions = new Dictionary<int, int>();
-        for (var i = 0; i < tokens.Length; i++)
+        foreach (ref readonly var token in tokens)
         {
-            ref readonly var token = ref tokens[i];
             if ((token.Kind == XamlTokenKind.StartTag) && !token.IsProtected && (token.Attributes.Length > 1))
             {
                 regions[token.Name.End] = token.Range.End - (token.IsEmptyElement ? 2 : 1);

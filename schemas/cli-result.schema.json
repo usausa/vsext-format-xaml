@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/usausa/vsext-format-xaml/schemas/cli-result.schema.json",
+  "$id": "https://raw.githubusercontent.com/usausa/vsext-format-xaml/main/schemas/cli-result.schema.json",
   "title": "format-xaml CLI result",
   "type": "object",
   "required": [ "schemaVersion", "toolVersion", "command", "files", "diagnostics", "summary" ],
@@ -61,21 +61,16 @@
     },
     "diagnostic": {
       "type": "object",
-      "required": [ "code", "severity", "message", "messageArgs", "line", "column", "offset", "length", "suggestedAction" ],
+      "required": [ "code", "severity", "message", "line", "column", "offset", "length" ],
       "properties": {
         "code": { "type": "string", "pattern": "^XAMLFORMAT[0-9]{3}$" },
         "severity": { "enum": [ "info", "warning", "error" ] },
         "message": { "type": "string" },
-        "messageArgs": {
-          "type": "object",
-          "additionalProperties": { "type": [ "string", "number", "boolean", "null" ] }
-        },
         "line": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
         "column": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
         "offset": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ] },
         "length": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ] },
-        "location": { "$ref": "#/$defs/location" },
-        "suggestedAction": { "type": [ "string", "null" ] }
+        "location": { "$ref": "#/$defs/location" }
       },
       "dependentRequired": {
         "column": [ "line" ],

@@ -6,6 +6,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>format-xaml</ToolCommandName>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <RollForward>Major</RollForward>
   </PropertyGroup>
 
   <PropertyGroup>

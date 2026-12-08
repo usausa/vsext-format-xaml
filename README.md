@@ -40,6 +40,8 @@ For Visual Studio 2026 18.12 or later (x64).
 
 ## .NET tool
 
+Requires the .NET 10 runtime or later.
+
 ```
 dotnet tool install -g BeaverKnife.FormatXaml.Tool
 ```
@@ -85,6 +87,7 @@ Comments and trailing commas are allowed. The command-line options take preceden
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/usausa/vsext-format-xaml/main/schemas/format-xaml.schema.json",
   "indentStyle": "space",
   "indentSize": 4,
   "indentElements": true,
@@ -144,3 +147,11 @@ Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `
 XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.
 
 See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/main/docs/configuration-examples.md) for the output of each setting.
+
+## Limitations
+
+- Files must be UTF-8 or UTF-16 with BOM. Files with a DTD are not formatted.
+- Up to 16M characters per file and an element depth of 512.
+- MAUI 11 implicit namespaces require `"dialect": "maui11"`. WPF and WinUI files are handled as generic XAML.
+- The output is not compatible with XAML Styler.
+- Tested with Visual Studio 2026 18.12, .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.

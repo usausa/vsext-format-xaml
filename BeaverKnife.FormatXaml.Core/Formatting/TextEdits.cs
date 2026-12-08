@@ -103,7 +103,7 @@ public static class TextEdits
         });
     }
 
-    private static ReadOnlySpan<TextEdit> AsSpan(IReadOnlyList<TextEdit> edits) => edits switch
+    private static ReadOnlySpan<TextEdit> AsSpan(IEnumerable<TextEdit> edits) => edits switch
     {
         List<TextEdit> list => CollectionsMarshal.AsSpan(list),
         TextEdit[] array => array,

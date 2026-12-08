@@ -144,9 +144,35 @@ public static class OptionsResolver
 
         return defaults.ToDictionary(
             static x => x.Key,
-            static x => new ResolvedValue(x.Key, x.Value, OptionOrigin.Default, null, null),
+            x => CreateDefaultValue(x.Key, x.Value, options),
             StringComparer.Ordinal);
     }
+
+    private static ResolvedValue CreateDefaultValue(string key, string value, FormatterOptions options)
+    {
+        var kind = (key == ConfigurationKeys.Exclude) ? OptionValueKind.List : (value == Null) ? OptionValueKind.Null : ToKind(ValueKinds[key][0]);
+        return new ResolvedValue(key, value, OptionOrigin.Default, null, null)
+        {
+            Kind = kind,
+            Items = kind != OptionValueKind.List ? null : (key == ConfigurationKeys.InlineElements) ? options.InlineElements : []
+        };
+    }
+
+    private static ResolvedValue CreateFileValue(ConfigurationEntry entry, string path) =>
+        new(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line)
+        {
+            Kind = ToKind(entry.Kind),
+            Items = entry.Items
+        };
+
+    private static OptionValueKind ToKind(JsonTokenType kind) => kind switch
+    {
+        JsonTokenType.Number => OptionValueKind.Number,
+        JsonTokenType.True or JsonTokenType.False => OptionValueKind.Boolean,
+        JsonTokenType.Null => OptionValueKind.Null,
+        JsonTokenType.StartArray => OptionValueKind.List,
+        _ => OptionValueKind.Text
+    };
 
     private static void ApplyFile(string path, Dictionary<string, ResolvedValue> values, List<GlobPattern> exclude, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
     {
@@ -178,7 +204,7 @@ public static class OptionsResolver
                 }
 
                 exclude.AddRange(items.Select(static x => new GlobPattern(x)));
-                values[entry.Key] = new ResolvedValue(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line);
+                values[entry.Key] = CreateFileValue(entry, path);
                 continue;
             }
 
@@ -191,7 +217,7 @@ public static class OptionsResolver
                 else if (ValidateList(entry, items, path, diagnostics))
                 {
                     lists[entry.Key] = items;
-                    values[entry.Key] = new ResolvedValue(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line);
+                    values[entry.Key] = CreateFileValue(entry, path);
                 }
 
                 continue;
@@ -209,7 +235,7 @@ public static class OptionsResolver
                 continue;
             }
 
-            values[entry.Key] = new ResolvedValue(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line);
+            values[entry.Key] = CreateFileValue(entry, path);
         }
     }
 

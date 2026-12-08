@@ -337,15 +337,22 @@ public sealed class CliApplicationTests
 
         Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(result.Output);
+        Assert.Equal("config show", document.RootElement.GetProperty("command").GetString());
         Assert.Equal(ConfigurationKeys.FileName, document.RootElement.GetProperty("configurationPath").GetString());
         Assert.True(document.RootElement.GetProperty("excluded").GetBoolean());
         var values = document.RootElement.GetProperty("values").EnumerateArray().ToDictionary(static x => x.GetProperty("key").GetString()!);
         Assert.Equal("file", values[ConfigurationKeys.IndentSize].GetProperty("origin").GetString());
         Assert.Equal(ConfigurationKeys.FileName, values[ConfigurationKeys.IndentSize].GetProperty("path").GetString());
         Assert.Equal(2, values[ConfigurationKeys.IndentSize].GetProperty("line").GetInt32());
-        Assert.Equal("[\"Generated\"]", values[ConfigurationKeys.Exclude].GetProperty("value").GetString());
+        Assert.Equal(2, values[ConfigurationKeys.IndentSize].GetProperty("value").GetInt32());
+        Assert.Equal(["Generated"], values[ConfigurationKeys.Exclude].GetProperty("value").EnumerateArray().Select(static x => x.GetString()));
+        Assert.Equal("maui11", values[ConfigurationKeys.Dialect].GetProperty("value").GetString());
         Assert.Equal("explicit", values[ConfigurationKeys.Dialect].GetProperty("origin").GetString());
+        Assert.Equal("attributes", values[ConfigurationKeys.WrapMode].GetProperty("value").GetString());
         Assert.Equal("default", values[ConfigurationKeys.WrapMode].GetProperty("origin").GetString());
+        Assert.True(values[ConfigurationKeys.IndentElements].GetProperty("value").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, values[ConfigurationKeys.MaxLineLength].GetProperty("value").ValueKind);
+        Assert.Contains("TextBlock", values[ConfigurationKeys.InlineElements].GetProperty("value").EnumerateArray().Select(static x => x.GetString()));
     }
 
     [Fact]

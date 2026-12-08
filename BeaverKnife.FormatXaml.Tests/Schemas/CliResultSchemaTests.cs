@@ -60,10 +60,13 @@ public sealed class CliResultSchemaTests
 
     [Theory]
     [InlineData("command", "\"check\"")]
+    [InlineData("command", "\"config\"")]
     [InlineData("excluded", null)]
+    [InlineData("values/0/value", "{}")]
+    [InlineData("values/0/value", "[1]")]
     [InlineData("values/0/key", "\"unknown\"")]
     [InlineData("values/0/origin", "\"file\"")]
-    [InlineData("values/0/path", "\"x\"")]
+    [InlineData("values/0/path", "\"x\"")]
     [InlineData("values/1/line", "null")]
     public async Task InvalidConfigShowIsRejected(string location, string? value)
     {

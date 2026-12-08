@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/usausa/vsext-format-xaml/schemas/config-migrate.schema.json",
+  "$id": "https://raw.githubusercontent.com/usausa/vsext-format-xaml/main/schemas/config-migrate.schema.json",
   "title": "format-xaml config migrate result",
   "type": "object",
   "required": [ "schemaVersion", "toolVersion", "command", "source", "output", "items", "configuration", "diagnostics" ],
   "properties": {
     "schemaVersion": { "const": 1 },
     "toolVersion": { "type": "string", "minLength": 1 },
-    "command": { "const": "migrate" },
+    "command": { "const": "config migrate" },
     "source": { "type": [ "string", "null" ] },
     "output": { "type": [ "string", "null" ] },
     "items": {

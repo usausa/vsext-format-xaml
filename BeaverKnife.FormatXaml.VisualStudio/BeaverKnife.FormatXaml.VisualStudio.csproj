@@ -4,6 +4,7 @@
     <TargetFrameworks>vs18_11</TargetFrameworks>
     <ExtensionType>VisualStudio.Extensibility</ExtensionType>
     <IsPackable>false</IsPackable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
