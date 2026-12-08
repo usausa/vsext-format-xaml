@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json.schemastore.org/vsix-publish",
+  "categories": [ "coding" ],
+  "identity": {
+    "internalName": "BeaverKnife.FormatXaml"
+  },
+  "overview": "overview.md",
+  "priceCategory": "free",
+  "publisher": "machi_pon",
+  "private": false,
+  "qna": true,
+  "repo": "https://github.com/usausa/vsext-format-xaml"
+}

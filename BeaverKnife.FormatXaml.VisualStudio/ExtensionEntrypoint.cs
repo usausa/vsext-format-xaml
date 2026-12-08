@@ -30,6 +30,10 @@ public sealed class ExtensionEntrypoint : Extension
             displayName: "Format XAML for Visual Studio",
             description: "XAML formatter for Visual Studio 2026.")
         {
+            MoreInfo = "https://github.com/usausa/vsext-format-xaml",
+            License = "LICENSE.txt",
+            Icon = "Icon.png",
+            Tags = ["xaml", "formatter", "maui", "avalonia", "wpf"],
             InstallationTargetVersion = "[18.12,19.0)",
             InstallationTargetArchitecture = VisualStudioArchitecture.Amd64
         },

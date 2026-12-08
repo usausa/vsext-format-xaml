@@ -15,6 +15,7 @@
     <Description>XAML formatter command-line tool.</Description>
     <PackageTags>xaml formatter tools</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>Icon.png</PackageIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,6 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="../BeaverKnife.FormatXaml.Core/BeaverKnife.FormatXaml.Core.csproj" />
     <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../Icon.png" Pack="true" PackagePath="/" />
   </ItemGroup>
 
 </Project>

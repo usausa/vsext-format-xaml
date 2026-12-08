@@ -27,4 +27,9 @@
     <ProjectReference Include="../BeaverKnife.FormatXaml.Core/BeaverKnife.FormatXaml.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="../LICENSE" Link="LICENSE.txt" TargetPath="LICENSE.txt" />
+    <Content Include="../Icon.png" Link="Icon.png" TargetPath="Icon.png" />
+  </ItemGroup>
+
 </Project>
