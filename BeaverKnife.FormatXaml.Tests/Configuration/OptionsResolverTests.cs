@@ -70,7 +70,8 @@ public sealed class OptionsResolverTests
               "attributeGroups": [ "xmlns, xmlns:*", "Grid.*", "*", "*:*" ],
               "maxLineLength": 120,
               "closingBracketOnNewLine": true,
-              "spaceBeforeClosingSlash": false
+              "spaceBeforeClosingSlash": false,
+              "collapseEmptyElements": "whitespace"
             }
             """);
 
@@ -84,6 +85,7 @@ public sealed class OptionsResolverTests
         Assert.Equal(120, options.MaxLineLength);
         Assert.True(options.ClosingBracketOnNewLine);
         Assert.False(options.SpaceBeforeClosingSlash);
+        Assert.Equal(CollapseEmptyElements.Whitespace, options.CollapseEmptyElements);
         var groups = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.AttributeGroups);
         Assert.Equal("[\"xmlns, xmlns:*\", \"Grid.*\", \"*\", \"*:*\"]", groups.Value);
     }
@@ -111,6 +113,43 @@ public sealed class OptionsResolverTests
     }
 
     [Theory]
+    [InlineData("0", 0)]
+    [InlineData("null", null)]
+    public void ElementLayoutKeysAreApplied(string maxBlankLines, int? expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""
+            {
+              "indentElements": false,
+              "breakElements": false,
+              "inlineElements": [ "TextBlock", "local:Label" ],
+              "maxBlankLines": {{maxBlankLines}}
+            }
+            """);
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        var options = Assert.IsType<FormatterOptions>(result.Options);
+        Assert.False(options.IndentElements);
+        Assert.False(options.BreakElements);
+        Assert.Equal(["TextBlock", "local:Label"], options.InlineElements);
+        Assert.Equal(expected, options.MaxBlankLines);
+    }
+
+    [Fact]
+    public void InlineElementsDefaultIsShown()
+    {
+        using var temp = new TempDirectory();
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        var value = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.InlineElements);
+        Assert.StartsWith("[\"TextBlock\", \"RichTextBlock\",", value.Value, StringComparison.Ordinal);
+        Assert.Equal("1", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.MaxBlankLines).Value);
+    }
+
+    [Theory]
     [InlineData(ConfigurationKeys.SeparateAttributeGroups)]
     [InlineData(ConfigurationKeys.SortAttributes)]
     public void AttributeGroupsAreRequired(string key)
@@ -129,6 +168,7 @@ public sealed class OptionsResolverTests
 
     [Theory]
     [InlineData(ConfigurationKeys.NoWrapElements, 1025, 1)]
+    [InlineData(ConfigurationKeys.InlineElements, 1025, 1)]
     [InlineData(ConfigurationKeys.AttributeGroups, 1025, 1)]
     [InlineData(ConfigurationKeys.AttributeGroups, 1, 4097)]
     public void ListLimitsAreChecked(string key, int items, int patterns)
@@ -218,9 +258,17 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.MaxLineLength, "1.5")]
     [InlineData(ConfigurationKeys.ClosingBracketOnNewLine, "1")]
     [InlineData(ConfigurationKeys.SpaceBeforeClosingSlash, "null")]
+    [InlineData(ConfigurationKeys.CollapseEmptyElements, "\"all\"")]
+    [InlineData(ConfigurationKeys.CollapseEmptyElements, "true")]
     [InlineData(ConfigurationKeys.FillFirstLine, "1")]
     [InlineData(ConfigurationKeys.SortAttributes, "\"true\"")]
     [InlineData(ConfigurationKeys.SortAttributesByName, "null")]
+    [InlineData(ConfigurationKeys.IndentElements, "\"true\"")]
+    [InlineData(ConfigurationKeys.BreakElements, "1")]
+    [InlineData(ConfigurationKeys.InlineElements, "\"Run\"")]
+    [InlineData(ConfigurationKeys.InlineElements, "[\"a b\"]")]
+    [InlineData(ConfigurationKeys.MaxBlankLines, "-1")]
+    [InlineData(ConfigurationKeys.MaxBlankLines, "1.5")]
     [InlineData(ConfigurationKeys.Dialect, "\"wpf\"")]
     [InlineData(ConfigurationKeys.Dialect, "{}")]
     [InlineData(ConfigurationKeys.Exclude, "\"obj\"")]

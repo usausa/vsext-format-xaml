@@ -14,6 +14,10 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "noWrapElements": [ "Setter", "clam:CategoryAxis" ], "separateAttributeGroups": true, "attributeGroups": [ "xmlns, xmlns:*", "Grid.Row, Grid.Ro?", "*", "*:*" ], "maxLineLength": 120, "closingBracketOnNewLine": true, "spaceBeforeClosingSlash": false }""")]
     [InlineData("""{ "separateAttributeGroups": false, "attributeGroups": [], "maxLineLength": null }""")]
     [InlineData("""{ "fillFirstLine": true, "attributeGroups": [ "*" ], "sortAttributes": true, "sortAttributesByName": false }""")]
+    [InlineData("""{ "indentElements": false, "breakElements": false, "inlineElements": [ "TextBlock", "local:Label" ], "maxBlankLines": 0 }""")]
+    [InlineData("""{ "inlineElements": [], "maxBlankLines": null }""")]
+    [InlineData("""{ "collapseEmptyElements": "none" }""")]
+    [InlineData("""{ "collapseEmptyElements": "whitespace" }""")]
     public void ValidExamplesAreAccepted(string json)
     {
         Assert.True(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
@@ -53,6 +57,14 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "sortAttributes": true }""")]
     [InlineData("""{ "sortAttributes": true, "attributeGroups": [] }""")]
     [InlineData("""{ "sortAttributesByName": "true" }""")]
+    [InlineData("""{ "indentElements": "true" }""")]
+    [InlineData("""{ "breakElements": null }""")]
+    [InlineData("""{ "inlineElements": [ "a b" ] }""")]
+    [InlineData("""{ "inlineElements": "Run" }""")]
+    [InlineData("""{ "maxBlankLines": -1 }""")]
+    [InlineData("""{ "maxBlankLines": 1.5 }""")]
+    [InlineData("""{ "collapseEmptyElements": "all" }""")]
+    [InlineData("""{ "collapseEmptyElements": false }""")]
     public void InvalidExamplesAreRejected(string json)
     {
         Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);

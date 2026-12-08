@@ -75,7 +75,7 @@ public sealed class XamlScannerTests
     [InlineData("<ContentPage><x:Code><![CDATA[ x ]]></x:Code><Grid /></ContentPage>", XamlDialect.Maui11)]
     public void XamlCodeIsProtected(string source, XamlDialect dialect)
     {
-        var tokens = XamlScanner.Scan(source, dialect, CancellationToken.None).Tokens;
+        var tokens = XamlScanner.Scan(source, dialect, CancellationToken.None).Tokens.ToArray();
 
         Assert.Equal(
             [false, true, true, true, false, false],
@@ -127,11 +127,11 @@ public sealed class XamlScannerTests
         Assert.Throws<OperationCanceledException>(() => XamlScanner.Scan("<Grid />", XamlDialect.Xml, cts.Token));
     }
 
-    private static IReadOnlyList<XamlToken> Scan(string source)
+    private static XamlToken[] Scan(string source)
     {
         var result = XamlScanner.Scan(source, XamlDialect.Xml, CancellationToken.None);
         Assert.Null(result.Diagnostic);
-        return result.Tokens;
+        return result.Tokens.ToArray();
     }
 
     private static string Text(string source, TextRange range) => source.Substring(range.Offset, range.Length);

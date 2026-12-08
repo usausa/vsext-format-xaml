@@ -5,22 +5,24 @@
 ## What is this?
 
 XAML formatter for Visual Studio 2026 and the command line.  
-It formats line breaks and spaces between the attributes of start tags in `.xaml` and `.axaml` files.  
-Attribute values, attribute order, element content, line endings and encoding are not changed.
+It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.  
+Attribute values, text, comments, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes`.
 
 ```xml
 <!-- Before -->
-<Button Name="Save"
+<StackPanel><Button Name="Save"
     Grid.Row="1" Margin="4"   Content="Save"/>
-<TextBlock Text="Title"
-           FontSize="20" >Hello</TextBlock>
+  <TextBlock Text="Title"
+           FontSize="20" >Hello</TextBlock></StackPanel>
 
 <!-- After -->
-<Button Name="Save"
-        Grid.Row="1"
-        Margin="4"
-        Content="Save" />
-<TextBlock Text="Title" FontSize="20">Hello</TextBlock>
+<StackPanel>
+    <Button Name="Save"
+            Grid.Row="1"
+            Margin="4"
+            Content="Save" />
+    <TextBlock Text="Title" FontSize="20">Hello</TextBlock>
+</StackPanel>
 ```
 
 ## Visual Studio extension
@@ -85,6 +87,10 @@ Comments and trailing commas are allowed. The command-line options take preceden
 {
   "indentStyle": "space",
   "indentSize": 4,
+  "indentElements": true,
+  "breakElements": true,
+  "inlineElements": [ "TextBlock", "Span", "Run" ],
+  "maxBlankLines": 1,
   "wrapMode": "attributes",
   "maxAttributesOnOneLine": 2,
   "maxAttributesPerLine": 1,
@@ -99,6 +105,7 @@ Comments and trailing commas are allowed. The command-line options take preceden
   "maxLineLength": 120,
   "closingBracketOnNewLine": false,
   "spaceBeforeClosingSlash": true,
+  "collapseEmptyElements": "empty",
   "dialect": "auto",
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
@@ -107,8 +114,12 @@ Comments and trailing commas are allowed. The command-line options take preceden
 | Key | Default | Description |
 |---|---|---|
 | `indentStyle` | `space` | `space` or `tab` |
-| `indentSize` | `4` | Indent size of continuation lines |
+| `indentSize` | `4` | Indent size |
 | `tabWidth` | `indentSize` | Tab width |
+| `indentElements` | `true` | Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth |
+| `breakElements` | `true` | Put each element on its own line when the parent contains only elements, comments and whitespace |
+| `inlineElements` | `TextBlock`, `Span`, `Run` and other text elements | Element names (as written) whose content is not broken into lines |
+| `maxBlankLines` | `1` | Maximum number of consecutive blank lines between tags (`null` for unlimited) |
 | `wrapMode` | `attributes` | `none`: put attributes on one line, `attributes`: wrap by the number of attributes |
 | `maxAttributesOnOneLine` | `2` | Wrap when the number of attributes exceeds this value |
 | `maxAttributesPerLine` | `1` | Attributes per line after wrapping (`null` for unlimited) |
@@ -123,8 +134,12 @@ Comments and trailing commas are allowed. The command-line options take preceden
 | `maxLineLength` | `null` | Start a new line when a continuation line exceeds this length. Does not wrap elements by itself |
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
+| `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content |
 | `dialect` | `auto` | `auto`, `xml`, `maui11` (MAUI 11 implicit namespaces) or `avalonia` |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
+
+Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed.
+Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `collapseEmptyElements` is `whitespace`. Avalonia passes it to type converters (e.g. `SolidColorBrush`), so `whitespace` can change the result.
 
 XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.
 

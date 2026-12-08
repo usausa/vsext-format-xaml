@@ -6,6 +6,8 @@ public sealed class TagLayoutTests
 {
     private static readonly FormatterOptions IndentOptions = FormatterOptions.Default with { AttributeIndent = AttributeIndent.Indent };
 
+    private static readonly FormatterOptions NoBreakOptions = FormatterOptions.Default with { BreakElements = false };
+
     [Fact]
     public void AttributesAreAlignedByDefault()
     {
@@ -26,8 +28,8 @@ public sealed class TagLayoutTests
     public void AlignmentKeepsTabs()
     {
         Assert.Equal(
-            "\t<Grid A=\"1\"\n\t      B=\"2\"\n\t      C=\"3\" />",
-            Format("\t<Grid A=\"1\" B=\"2\" C=\"3\" />", FormatterOptions.Default with { IndentStyle = IndentStyle.Tab }));
+            "<Window>\n\t<Grid A=\"1\"\n\t      B=\"2\"\n\t      C=\"3\" />\n</Window>",
+            Format("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\" />\n</Window>", FormatterOptions.Default with { IndentStyle = IndentStyle.Tab }));
     }
 
     [Fact]
@@ -35,7 +37,7 @@ public sealed class TagLayoutTests
     {
         Assert.Equal(
             "<Window><Grid A=\"1\" /><Grid A=\"1\"\n                            B=\"2\"\n                            C=\"3\" /></Window>",
-            Format("<Window   ><Grid   A=\"1\"/><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", FormatterOptions.Default));
+            Format("<Window   ><Grid   A=\"1\"/><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", NoBreakOptions));
     }
 
     [Fact]
@@ -43,7 +45,7 @@ public sealed class TagLayoutTests
     {
         Assert.Equal(
             "<A X=\"1\"\n   Y=\"2\"\n   Z=\"3\"><B P=\"1\"\n            Q=\"2\"\n            R=\"3\" /></A>",
-            Format("<A X=\"1\" Y=\"2\" Z=\"3\"><B P=\"1\" Q=\"2\" R=\"3\" /></A>", FormatterOptions.Default));
+            Format("<A X=\"1\" Y=\"2\" Z=\"3\"><B P=\"1\" Q=\"2\" R=\"3\" /></A>", NoBreakOptions));
     }
 
     [Theory]
@@ -81,7 +83,7 @@ public sealed class TagLayoutTests
     public void ContinuationUsesLineIndent()
     {
         Assert.Equal(
-            "<Window>\n  <Grid A=\"1\"\n      B=\"2\"\n      C=\"3\" />\n</Window>",
+            "<Window>\n    <Grid A=\"1\"\n        B=\"2\"\n        C=\"3\" />\n</Window>",
             Format("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\" />\n</Window>", IndentOptions));
     }
 
@@ -89,8 +91,8 @@ public sealed class TagLayoutTests
     public void ContinuationUsesLineIndentWhenTextPrecedesElement()
     {
         Assert.Equal(
-            "  <Window><Grid A=\"1\"\n      B=\"2\"\n      C=\"3\" /></Window>",
-            Format("  <Window><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", IndentOptions));
+            "<Root>\n    <Window><Grid A=\"1\"\n        B=\"2\"\n        C=\"3\" /></Window>\n</Root>",
+            Format("<Root>\n  <Window><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>\n</Root>", IndentOptions with { BreakElements = false }));
     }
 
     [Fact]
@@ -179,7 +181,7 @@ public sealed class TagLayoutTests
     [InlineData("<Grid A=\"1\" B=\"2\" C=\"3\" />", "<Grid A=\"1\"\n    B=\"2\"\n    C=\"3\" />")]
     public void LineBreakFollowsInput(string source, string expected)
     {
-        Assert.Equal(expected, Format(source, IndentOptions));
+        Assert.Equal(expected, Format(source, IndentOptions with { IndentElements = false }));
     }
 
     [Theory]
@@ -187,7 +189,7 @@ public sealed class TagLayoutTests
     [InlineData("<Window xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Code  ><![CDATA[ <Grid   A=\"1\"/> ]]></x:Code></Window>")]
     public void ProtectedTagsAreUnchanged(string source)
     {
-        Assert.Equal(source, Format(source, IndentOptions));
+        Assert.Equal(source, Format(source, IndentOptions with { BreakElements = false }));
     }
 
     [Fact]

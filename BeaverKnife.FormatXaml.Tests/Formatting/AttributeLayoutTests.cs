@@ -146,10 +146,9 @@ public sealed class AttributeLayoutTests
     }
 
     [Theory]
-    [InlineData("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\">\n  </Grid>\n</Window>", "<Window>\n  <Grid A=\"1\"\n        B=\"2\"\n        C=\"3\"\n  >\n  </Grid>\n</Window>")]
+    [InlineData("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\">\n  <B />\n  </Grid>\n</Window>", "<Window>\n    <Grid A=\"1\"\n          B=\"2\"\n          C=\"3\"\n    >\n        <B />\n    </Grid>\n</Window>")]
     [InlineData("<Grid A=\"1\" B=\"2\" C=\"3\" />", "<Grid A=\"1\"\n      B=\"2\"\n      C=\"3\"\n/>")]
-    [InlineData("\t<Grid A=\"1\" B=\"2\" C=\"3\" />", "\t<Grid A=\"1\"\n\t      B=\"2\"\n\t      C=\"3\"\n\t/>")]
-    [InlineData("  <Window><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", "  <Window><Grid A=\"1\"\n                B=\"2\"\n                C=\"3\"\n  /></Window>")]
+    [InlineData("<Window><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", "<Window>\n    <Grid A=\"1\"\n          B=\"2\"\n          C=\"3\"\n    />\n</Window>")]
     [InlineData("<Grid A=\"1\" B=\"2\" />", "<Grid A=\"1\" B=\"2\" />")]
     public void ClosingBracketOnNewLine(string source, string expected)
     {

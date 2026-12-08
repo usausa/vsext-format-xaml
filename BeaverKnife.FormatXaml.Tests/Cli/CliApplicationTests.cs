@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
+using BeaverKnife.FormatXaml.Tools.Files;
 
 public sealed class CliApplicationTests
 {
@@ -162,7 +163,7 @@ public sealed class CliApplicationTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(
-            "--- a/MainPage.xaml\n+++ b/MainPage.xaml\n@@ -1,3 +1,3 @@\n <Window>\n-<Grid   A=\"1\"/>\n+<Grid A=\"1\" />\n </Window>\n",
+            "--- a/MainPage.xaml\n+++ b/MainPage.xaml\n@@ -1,3 +1,3 @@\n <Window>\n-<Grid   A=\"1\"/>\n+    <Grid A=\"1\" />\n </Window>\n",
             result.Output);
     }
 
@@ -189,6 +190,22 @@ public sealed class CliApplicationTests
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("Views/MainPage.xaml: needs formatting", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(temp.Combine("Views/MainPage.xaml")));
+    }
+
+    [Fact]
+    public async Task LargeStdinIsDecoded()
+    {
+        using var temp = new TempDirectory();
+        var text = "<StackPanel>\n" + string.Concat(Enumerable.Repeat("    <Grid Tag=\"\U0001F600\u3042\" />\n", 4000)) + "</StackPanel>\n";
+        byte[] bytes = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes(text)];
+
+        var result = await CliRunner.RunAsync(temp.Path, bytes, TestContext.Current.CancellationToken, "check", "-", "--stdin-filename", "MainPage.xaml", "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var file = document.RootElement.GetProperty("files")[0];
+        Assert.Equal("unchanged", file.GetProperty("status").GetString());
+        Assert.Equal(SourceDocument.CreateTextHash(text), file.GetProperty("sourceTextHash").GetString());
     }
 
     [Fact]

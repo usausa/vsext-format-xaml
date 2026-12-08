@@ -1,5 +1,6 @@
 namespace BeaverKnife.FormatXaml.Tools.Migration;
 
+using System.Buffers;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -14,13 +15,13 @@ internal static class ConfigurationJsonWriter
 
     public static string ToText(IReadOnlyList<KeyValuePair<string, object?>> configuration)
     {
-        using var stream = new MemoryStream();
-        using (var json = new Utf8JsonWriter(stream, WriterOptions))
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(buffer, WriterOptions))
         {
             Write(json, configuration);
         }
 
-        return Encoding.UTF8.GetString(stream.ToArray()) + Environment.NewLine;
+        return Encoding.UTF8.GetString(buffer.WrittenSpan) + Environment.NewLine;
     }
 
     public static void Write(Utf8JsonWriter json, IReadOnlyList<KeyValuePair<string, object?>> configuration)

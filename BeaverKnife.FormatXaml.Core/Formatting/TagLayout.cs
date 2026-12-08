@@ -1,5 +1,6 @@
 namespace BeaverKnife.FormatXaml.Core.Formatting;
 
+using System.Runtime.InteropServices;
 using System.Text;
 
 using BeaverKnife.FormatXaml.Core.Options;
@@ -11,7 +12,11 @@ internal static class TagLayout
 
     private const string Space = " ";
 
-    public static List<TextEdit> CreateEdits(string source, IReadOnlyList<XamlToken> tokens, FormatterOptions options, CancellationToken cancellationToken)
+    private const string EmptyElementClose = "/>";
+
+    private const string SpacedEmptyElementClose = " />";
+
+    public static List<TextEdit> CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, CancellationToken cancellationToken)
     {
         var edits = new List<TextEdit>();
         var context = new LayoutContext(
@@ -20,152 +25,198 @@ internal static class TagLayout
             options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize),
             options.NoWrapElements.Count > 0 ? new HashSet<string>(options.NoWrapElements, StringComparer.Ordinal) : null,
             options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null);
-        for (var i = 0; i < tokens.Count; i++)
+        var elementLayout = ElementLayout.Create(source, tokens, options, context.LineBreak, context.IndentUnit, cancellationToken);
+        for (var i = 0; i < tokens.Length; i++)
         {
             if ((i % CancellationInterval) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var token = tokens[i];
+            elementLayout?.AddEdits(tokens, i, edits);
+
+            ref readonly var token = ref tokens[i];
             if ((token.Kind != XamlTokenKind.StartTag) || token.IsProtected)
             {
                 continue;
             }
 
-            AddEdits(source, token, context, edits);
+            AddEdits(source, in token, GetCollapseEnd(source, tokens, i, options.CollapseEmptyElements), context, edits);
         }
 
         return edits;
     }
 
-    private static void AddEdits(string source, XamlToken token, LayoutContext context, List<TextEdit> edits)
+    private static int GetCollapseEnd(string source, ReadOnlySpan<XamlToken> tokens, int index, CollapseEmptyElements mode)
+    {
+        if (tokens[index].IsEmptyElement || (mode == CollapseEmptyElements.None))
+        {
+            return -1;
+        }
+
+        var next = index + 1;
+        if ((mode == CollapseEmptyElements.Whitespace) &&
+            (next < tokens.Length) &&
+            (tokens[next].Kind == XamlTokenKind.Text) &&
+            !tokens[next].IsProtected &&
+            ElementLayout.IsWhitespace(source, tokens[next].Range))
+        {
+            next++;
+        }
+
+        return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) ? tokens[next].Range.End : -1;
+    }
+
+    private static void AddEdits(string source, in XamlToken token, int collapseEnd, LayoutContext context, List<TextEdit> edits)
     {
         var options = context.Options;
-        var attributes = token.Attributes;
-        var order = options.SortAttributes ? GetSortedOrder(source, attributes, context) : null;
+        var attributes = token.Attributes.AsSpan();
         var wrap = (options.WrapMode == WrapMode.Attributes) &&
-                   (attributes.Count > options.MaxAttributesOnOneLine) &&
+                   (attributes.Length > options.MaxAttributesOnOneLine) &&
                    !IsNoWrapElement(source, token, context);
+        var ranks = (context.Groups is { } groups) && (options.SortAttributes || wrap) ? GetRanks(source, attributes, groups, context) : null;
+        var order = options.SortAttributes && SortAttributes(source, attributes, ranks, context) ? context.Order : null;
 
-        var separators = new string[attributes.Count];
-        var wrapped = false;
-        var linePrefix = string.Empty;
+        var linePrefix = ReadOnlySpan<char>.Empty;
+        var continuation = Space;
+        var continuationColumn = 0;
+        var column = 0;
         if (wrap)
         {
-            linePrefix = GetOutputLinePrefix(source, token.Range.Offset, edits);
-            var continuation = GetContinuation(source, token, context, linePrefix);
-            var continuationColumn = Measure(0, continuation.AsSpan(context.LineBreak.Length), options.TabWidth, false);
-            var column = Measure(0, string.Concat(linePrefix, source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset)), options.TabWidth, false);
-            var onLine = 0;
-            var previousGroup = -1;
-            for (var i = 0; i < attributes.Count; i++)
+            linePrefix = GetOutputLinePrefix(source, token.Range.Offset, edits, context);
+            continuation = GetContinuation(source, token, context, linePrefix);
+            continuationColumn = Measure(0, continuation.AsSpan(context.LineBreak.Length), options.TabWidth, false);
+            column = Measure(Measure(0, linePrefix, options.TabWidth, false), source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), options.TabWidth, false);
+        }
+
+        var builder = order is not null ? context.Builder.Clear() : null;
+        var wrapped = false;
+        var onLine = 0;
+        var previousGroup = -1;
+        var previousEnd = token.Name.End;
+        for (var i = 0; i < attributes.Length; i++)
+        {
+            var index = order?[i] ?? i;
+            ref readonly var attribute = ref attributes[index];
+            var text = source.AsSpan(attribute.Range.Offset, attribute.Range.Length);
+            var separator = Space;
+            if (wrap)
             {
-                var attribute = attributes[order?[i] ?? i];
-                var text = source.AsSpan(attribute.Range.Offset, attribute.Range.Length);
-                var group = context.Groups?.GetGroup(source.AsSpan(attribute.Name.Offset, attribute.Name.Length)) ?? 0;
+                var group = ranks?[index].Group ?? 0;
                 if (IsBreakBefore(i, onLine, group, previousGroup, column, text, options))
                 {
-                    separators[i] = continuation;
+                    separator = continuation;
                     wrapped = true;
                     column = Measure(continuationColumn, text, options.TabWidth, false);
                     onLine = 1;
                 }
                 else
                 {
-                    separators[i] = Space;
                     column = Measure(column + 1, text, options.TabWidth, false);
                     onLine++;
                 }
 
                 previousGroup = group;
             }
-        }
-        else
-        {
-            Array.Fill(separators, Space);
+
+            if (builder is not null)
+            {
+                builder.Append(separator).Append(text);
+            }
+            else
+            {
+                AddEdit(source, previousEnd, attribute.Range.Offset, separator, edits);
+                previousEnd = attribute.Range.End;
+            }
         }
 
-        var closeOffset = token.Range.End - (token.IsEmptyElement ? 2 : 1);
+        var collapse = collapseEnd >= 0;
+        var end = collapse ? collapseEnd : token.Range.End - (token.IsEmptyElement ? 2 : 1);
         string closing;
         if (wrapped && options.ClosingBracketOnNewLine)
         {
-            closing = string.Concat(context.LineBreak, linePrefix.AsSpan(0, linePrefix.Length - linePrefix.AsSpan().TrimStart(" \t").Length));
+            closing = context.Intern(context.LineBreak, GetIndent(linePrefix), collapse ? EmptyElementClose : string.Empty);
+        }
+        else if (collapse)
+        {
+            closing = options.SpaceBeforeClosingSlash ? SpacedEmptyElementClose : EmptyElementClose;
         }
         else
         {
             closing = token.IsEmptyElement && options.SpaceBeforeClosingSlash ? Space : string.Empty;
         }
 
-        if (order is not null)
+        if (builder is not null)
         {
-            var builder = new StringBuilder();
-            for (var i = 0; i < attributes.Count; i++)
-            {
-                builder.Append(separators[i]).Append(source.AsSpan(attributes[order[i]].Range.Offset, attributes[order[i]].Range.Length));
-            }
-
             builder.Append(closing);
-            AddEdit(source, token.Name.End, closeOffset, builder.ToString(), edits);
+            edits.Add(new TextEdit(token.Name.End, end - token.Name.End, builder.ToString()));
             return;
         }
 
-        var previousEnd = token.Name.End;
-        for (var i = 0; i < attributes.Count; i++)
-        {
-            AddEdit(source, previousEnd, attributes[i].Range.Offset, separators[i], edits);
-            previousEnd = attributes[i].Range.End;
-        }
-
-        AddEdit(source, previousEnd, closeOffset, closing, edits);
+        AddEdit(source, previousEnd, end, closing, edits);
     }
 
-    private static int[]? GetSortedOrder(string source, IReadOnlyList<XamlAttributeToken> attributes, LayoutContext context)
+    private static AttributeRank[] GetRanks(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeGroupMatcher groups, LayoutContext context)
     {
-        if ((attributes.Count < 2) || (context.Groups is not { } groups))
+        if (context.Ranks.Length < attributes.Length)
         {
-            return null;
+            context.Ranks = new AttributeRank[attributes.Length];
+            context.Order = new int[attributes.Length];
         }
 
-        var ranks = new AttributeRank[attributes.Count];
-        var order = new int[attributes.Count];
-        for (var i = 0; i < attributes.Count; i++)
+        var ranks = context.Ranks;
+        for (var i = 0; i < attributes.Length; i++)
         {
             ranks[i] = groups.GetRank(source.AsSpan(attributes[i].Name.Offset, attributes[i].Name.Length));
-            order[i] = i;
         }
 
-        var byName = context.Options.SortAttributesByName;
-        Array.Sort(order, (x, y) =>
-        {
-            var result = ranks[x].Group.CompareTo(ranks[y].Group);
-            if (result == 0)
-            {
-                result = ranks[x].Priority.CompareTo(ranks[y].Priority);
-            }
-
-            if ((result == 0) && byName)
-            {
-                result = source.AsSpan(attributes[x].Name.Offset, attributes[x].Name.Length).SequenceCompareTo(source.AsSpan(attributes[y].Name.Offset, attributes[y].Name.Length));
-            }
-
-            return result != 0 ? result : x.CompareTo(y);
-        });
-
-        for (var i = 0; i < order.Length; i++)
-        {
-            if (order[i] != i)
-            {
-                return order;
-            }
-        }
-
-        return null;
+        return ranks;
     }
 
-    private static bool IsNoWrapElement(string source, XamlToken token, LayoutContext context) =>
-        (context.NoWrapElements is { } names) &&
-        names.GetAlternateLookup<ReadOnlySpan<char>>().Contains(source.AsSpan(token.Name.Offset, token.Name.Length));
+    private static bool SortAttributes(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[]? ranks, LayoutContext context)
+    {
+        if ((attributes.Length < 2) || (ranks is null))
+        {
+            return false;
+        }
+
+        var order = context.Order;
+        var byName = context.Options.SortAttributesByName;
+        var changed = false;
+        for (var i = 0; i < attributes.Length; i++)
+        {
+            var j = i;
+            while ((j > 0) && (Compare(source, attributes, ranks, order[j - 1], i, byName) > 0))
+            {
+                order[j] = order[j - 1];
+                j--;
+            }
+
+            order[j] = i;
+            changed |= j != i;
+        }
+
+        return changed;
+    }
+
+    private static int Compare(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[] ranks, int x, int y, bool byName)
+    {
+        var result = ranks[x].Group.CompareTo(ranks[y].Group);
+        if (result == 0)
+        {
+            result = ranks[x].Priority.CompareTo(ranks[y].Priority);
+        }
+
+        if ((result == 0) && byName)
+        {
+            result = source.AsSpan(attributes[x].Name.Offset, attributes[x].Name.Length).SequenceCompareTo(source.AsSpan(attributes[y].Name.Offset, attributes[y].Name.Length));
+        }
+
+        return result;
+    }
+
+    private static bool IsNoWrapElement(string source, in XamlToken token, LayoutContext context) =>
+        context.NoWrapElements?.Contains(source.AsSpan(token.Name.Offset, token.Name.Length)) ?? false;
 
     private static bool IsBreakBefore(int index, int onLine, int group, int previousGroup, int column, ReadOnlySpan<char> text, FormatterOptions options)
     {
@@ -210,32 +261,36 @@ internal static class TagLayout
         return column;
     }
 
-    private static string GetContinuation(string source, XamlToken token, LayoutContext context, string linePrefix)
+    private static string GetContinuation(string source, in XamlToken token, LayoutContext context, ReadOnlySpan<char> linePrefix)
     {
         if ((context.Options.AttributeIndent == AttributeIndent.Align) && context.Options.FirstAttributeOnSameLine)
         {
-            var prefix = string.Concat(linePrefix, source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), Space);
-            return string.Concat(context.LineBreak, ToAlignment(prefix));
+            return context.InternAlignment(linePrefix, source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset));
         }
 
-        return string.Concat(context.LineBreak, GetLineIndent(source, token.Range.Offset), context.IndentUnit);
+        return context.Intern(context.LineBreak, GetIndent(linePrefix), context.IndentUnit);
     }
 
-    private static string GetOutputLinePrefix(string source, int offset, List<TextEdit> edits)
+    private static ReadOnlySpan<char> GetOutputLinePrefix(string source, int offset, List<TextEdit> list, LayoutContext context)
     {
-        var parts = new List<string>();
+        var edits = CollectionsMarshal.AsSpan(list);
+        var parts = context.Parts;
+        parts.Clear();
         var position = offset;
-        for (var i = edits.Count - 1; ; i--)
+        var length = 0;
+        for (var i = edits.Length - 1; ; i--)
         {
             var segmentStart = i >= 0 ? edits[i].Offset + edits[i].Length : 0;
             var lineBreak = source.AsSpan(segmentStart, position - segmentStart).LastIndexOfAny('\r', '\n');
             if (lineBreak >= 0)
             {
-                parts.Add(source[(segmentStart + lineBreak + 1)..position]);
+                parts.Add((source, segmentStart + lineBreak + 1, position - segmentStart - lineBreak - 1));
+                length += position - segmentStart - lineBreak - 1;
                 break;
             }
 
-            parts.Add(source[segmentStart..position]);
+            parts.Add((source, segmentStart, position - segmentStart));
+            length += position - segmentStart;
             if (i < 0)
             {
                 break;
@@ -245,26 +300,26 @@ internal static class TagLayout
             var replacementBreak = replacement.AsSpan().LastIndexOfAny('\r', '\n');
             if (replacementBreak >= 0)
             {
-                parts.Add(replacement[(replacementBreak + 1)..]);
+                parts.Add((replacement, replacementBreak + 1, replacement.Length - replacementBreak - 1));
+                length += replacement.Length - replacementBreak - 1;
                 break;
             }
 
-            parts.Add(replacement);
+            parts.Add((replacement, 0, replacement.Length));
+            length += replacement.Length;
             position = edits[i].Offset;
         }
 
-        parts.Reverse();
-        return string.Concat(parts);
-    }
-
-    private static string ToAlignment(string prefix) =>
-        string.Create(prefix.Length, prefix, static (span, text) =>
+        var buffer = context.GetLinePrefixBuffer(length);
+        var written = 0;
+        for (var i = parts.Count - 1; i >= 0; i--)
         {
-            for (var i = 0; i < text.Length; i++)
-            {
-                span[i] = text[i] == '\t' ? '\t' : ' ';
-            }
-        });
+            parts[i].Text.AsSpan(parts[i].Offset, parts[i].Length).CopyTo(buffer.AsSpan(written));
+            written += parts[i].Length;
+        }
+
+        return buffer.AsSpan(0, length);
+    }
 
     private static void AddEdit(string source, int start, int end, string replacement, List<TextEdit> edits)
     {
@@ -276,27 +331,104 @@ internal static class TagLayout
         edits.Add(new TextEdit(start, end - start, replacement));
     }
 
-    private static ReadOnlySpan<char> GetLineIndent(string source, int offset)
+    private static ReadOnlySpan<char> GetIndent(ReadOnlySpan<char> linePrefix) =>
+        linePrefix[..^linePrefix.TrimStart(" \t").Length];
+
+    private sealed class LayoutContext
     {
-        var lineStart = offset;
-        while ((lineStart > 0) && (source[lineStart - 1] is not ('\n' or '\r')))
+        private readonly HashSet<string> strings = new(StringComparer.Ordinal);
+
+        private readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> stringLookup;
+
+        private char[] linePrefixBuffer = [];
+
+        private char[] scratch = [];
+
+        public LayoutContext(FormatterOptions options, string lineBreak, string indentUnit, HashSet<string>? noWrapElements, AttributeGroupMatcher? groups)
         {
-            lineStart--;
+            Options = options;
+            LineBreak = lineBreak;
+            IndentUnit = indentUnit;
+            NoWrapElements = noWrapElements?.GetAlternateLookup<ReadOnlySpan<char>>();
+            Groups = groups;
+            stringLookup = strings.GetAlternateLookup<ReadOnlySpan<char>>();
         }
 
-        var indentEnd = lineStart;
-        while ((indentEnd < offset) && (source[indentEnd] is ' ' or '\t'))
+        public FormatterOptions Options { get; }
+
+        public string LineBreak { get; }
+
+        public string IndentUnit { get; }
+
+        public HashSet<string>.AlternateLookup<ReadOnlySpan<char>>? NoWrapElements { get; }
+
+        public AttributeGroupMatcher? Groups { get; }
+
+        public StringBuilder Builder { get; } = new();
+
+        public List<(string Text, int Offset, int Length)> Parts { get; } = [];
+
+        public AttributeRank[] Ranks { get; set; } = [];
+
+        public int[] Order { get; set; } = [];
+
+        public char[] GetLinePrefixBuffer(int length)
         {
-            indentEnd++;
+            if (linePrefixBuffer.Length < length)
+            {
+                linePrefixBuffer = new char[Math.Max(length, linePrefixBuffer.Length * 2)];
+            }
+
+            return linePrefixBuffer;
         }
 
-        return source.AsSpan(lineStart, indentEnd - lineStart);
+        public string Intern(ReadOnlySpan<char> first, ReadOnlySpan<char> second, ReadOnlySpan<char> third)
+        {
+            var buffer = GetScratch(first.Length + second.Length + third.Length);
+            first.CopyTo(buffer);
+            second.CopyTo(buffer[first.Length..]);
+            third.CopyTo(buffer[(first.Length + second.Length)..]);
+            return Intern(buffer);
+        }
+
+        public string InternAlignment(ReadOnlySpan<char> linePrefix, ReadOnlySpan<char> tagStart)
+        {
+            var buffer = GetScratch(LineBreak.Length + linePrefix.Length + tagStart.Length + Space.Length);
+            LineBreak.CopyTo(buffer);
+            var offset = LineBreak.Length;
+            foreach (var c in linePrefix)
+            {
+                buffer[offset++] = c == '\t' ? '\t' : ' ';
+            }
+
+            foreach (var c in tagStart)
+            {
+                buffer[offset++] = c == '\t' ? '\t' : ' ';
+            }
+
+            buffer[offset] = ' ';
+            return Intern(buffer);
+        }
+
+        private Span<char> GetScratch(int length)
+        {
+            if (scratch.Length < length)
+            {
+                scratch = new char[Math.Max(length, scratch.Length * 2)];
+            }
+
+            return scratch.AsSpan(0, length);
+        }
+
+        private string Intern(ReadOnlySpan<char> text)
+        {
+            if (!stringLookup.TryGetValue(text, out var value))
+            {
+                value = text.ToString();
+                strings.Add(value);
+            }
+
+            return value;
+        }
     }
-
-    private sealed record LayoutContext(
-        FormatterOptions Options,
-        string LineBreak,
-        string IndentUnit,
-        HashSet<string>? NoWrapElements,
-        AttributeGroupMatcher? Groups);
 }

@@ -12,6 +12,14 @@ public static class ConfigurationKeys
 
     public const string TabWidth = "tabWidth";
 
+    public const string IndentElements = "indentElements";
+
+    public const string BreakElements = "breakElements";
+
+    public const string InlineElements = "inlineElements";
+
+    public const string MaxBlankLines = "maxBlankLines";
+
     public const string WrapMode = "wrapMode";
 
     public const string MaxAttributesOnOneLine = "maxAttributesOnOneLine";
@@ -40,6 +48,8 @@ public static class ConfigurationKeys
 
     public const string SpaceBeforeClosingSlash = "spaceBeforeClosingSlash";
 
+    public const string CollapseEmptyElements = "collapseEmptyElements";
+
     public const string Dialect = "dialect";
 
     public const string Exclude = "exclude";
@@ -49,6 +59,10 @@ public static class ConfigurationKeys
         IndentStyle,
         IndentSize,
         TabWidth,
+        IndentElements,
+        BreakElements,
+        InlineElements,
+        MaxBlankLines,
         WrapMode,
         MaxAttributesOnOneLine,
         MaxAttributesPerLine,
@@ -63,6 +77,7 @@ public static class ConfigurationKeys
         MaxLineLength,
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
+        CollapseEmptyElements,
         Dialect
     ];
 }

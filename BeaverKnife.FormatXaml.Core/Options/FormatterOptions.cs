@@ -4,9 +4,33 @@ using BeaverKnife.FormatXaml.Core.Syntax;
 
 public sealed record FormatterOptions
 {
+    public static IReadOnlyList<string> DefaultInlineElements { get; } =
+    [
+        "TextBlock",
+        "RichTextBlock",
+        "SelectableTextBlock",
+        "Paragraph",
+        "Span",
+        "Run",
+        "Bold",
+        "Italic",
+        "Underline",
+        "Hyperlink",
+        "InlineUIContainer",
+        "AnchoredBlock"
+    ];
+
     public static FormatterOptions Default { get; } = new();
 
     public XamlDialect Dialect { get; init; } = XamlDialect.Auto;
+
+    public bool IndentElements { get; init; } = true;
+
+    public bool BreakElements { get; init; } = true;
+
+    public IReadOnlyList<string> InlineElements { get; init; } = DefaultInlineElements;
+
+    public int? MaxBlankLines { get; init; } = 1;
 
     public WrapMode WrapMode { get; init; } = WrapMode.Attributes;
 
@@ -35,6 +59,8 @@ public sealed record FormatterOptions
     public bool ClosingBracketOnNewLine { get; init; }
 
     public bool SpaceBeforeClosingSlash { get; init; } = true;
+
+    public CollapseEmptyElements CollapseEmptyElements { get; init; } = CollapseEmptyElements.Empty;
 
     public IndentStyle IndentStyle { get; init; } = IndentStyle.Space;
 

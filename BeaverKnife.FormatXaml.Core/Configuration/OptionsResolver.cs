@@ -32,6 +32,13 @@ public static class OptionsResolver
         ("indent", AttributeIndent.Indent)
     ];
 
+    private static readonly (string Name, CollapseEmptyElements Value)[] CollapseModes =
+    [
+        ("none", CollapseEmptyElements.None),
+        ("empty", CollapseEmptyElements.Empty),
+        ("whitespace", CollapseEmptyElements.Whitespace)
+    ];
+
     private static readonly (string Name, XamlDialect Value)[] Dialects =
     [
         ("auto", XamlDialect.Auto),
@@ -51,6 +58,10 @@ public static class OptionsResolver
         [ConfigurationKeys.IndentStyle] = [JsonTokenType.String],
         [ConfigurationKeys.IndentSize] = [JsonTokenType.Number],
         [ConfigurationKeys.TabWidth] = [JsonTokenType.Number],
+        [ConfigurationKeys.IndentElements] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.BreakElements] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.InlineElements] = [JsonTokenType.StartArray],
+        [ConfigurationKeys.MaxBlankLines] = [JsonTokenType.Number, JsonTokenType.Null],
         [ConfigurationKeys.WrapMode] = [JsonTokenType.String],
         [ConfigurationKeys.MaxAttributesOnOneLine] = [JsonTokenType.Number],
         [ConfigurationKeys.MaxAttributesPerLine] = [JsonTokenType.Number, JsonTokenType.Null],
@@ -65,6 +76,7 @@ public static class OptionsResolver
         [ConfigurationKeys.MaxLineLength] = [JsonTokenType.Number, JsonTokenType.Null],
         [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.CollapseEmptyElements] = [JsonTokenType.String],
         [ConfigurationKeys.Dialect] = [JsonTokenType.String]
     };
 
@@ -107,6 +119,10 @@ public static class OptionsResolver
             (ConfigurationKeys.IndentStyle, GetName(IndentStyles, options.IndentStyle)),
             (ConfigurationKeys.IndentSize, FormatNumber(options.IndentSize)),
             (ConfigurationKeys.TabWidth, FormatNumber(options.TabWidth)),
+            (ConfigurationKeys.IndentElements, GetName(Booleans, options.IndentElements)),
+            (ConfigurationKeys.BreakElements, GetName(Booleans, options.BreakElements)),
+            (ConfigurationKeys.InlineElements, ConfigurationFileReader.FormatList(options.InlineElements)),
+            (ConfigurationKeys.MaxBlankLines, options.MaxBlankLines is { } maxBlankLines ? FormatNumber(maxBlankLines) : Null),
             (ConfigurationKeys.WrapMode, GetName(WrapModes, options.WrapMode)),
             (ConfigurationKeys.MaxAttributesOnOneLine, FormatNumber(options.MaxAttributesOnOneLine)),
             (ConfigurationKeys.MaxAttributesPerLine, options.MaxAttributesPerLine is { } perLine ? FormatNumber(perLine) : Null),
@@ -121,6 +137,7 @@ public static class OptionsResolver
             (ConfigurationKeys.MaxLineLength, Null),
             (ConfigurationKeys.ClosingBracketOnNewLine, GetName(Booleans, options.ClosingBracketOnNewLine)),
             (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
+            (ConfigurationKeys.CollapseEmptyElements, GetName(CollapseModes, options.CollapseEmptyElements)),
             (ConfigurationKeys.Dialect, GetName(Dialects, options.Dialect)),
             (ConfigurationKeys.Exclude, EmptyList)
         };
@@ -165,7 +182,7 @@ public static class OptionsResolver
                 continue;
             }
 
-            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.AttributeGroups)
+            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements or ConfigurationKeys.AttributeGroups)
             {
                 if (entry.Items is not { } items)
                 {
@@ -198,7 +215,7 @@ public static class OptionsResolver
 
     private static bool ValidateList(ConfigurationEntry entry, IReadOnlyList<string> items, string path, List<Diagnostic> diagnostics)
     {
-        if (entry.Key == ConfigurationKeys.NoWrapElements)
+        if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements)
         {
             if (items.Count > XamlNames.MaxElementNames)
             {
@@ -279,6 +296,11 @@ public static class OptionsResolver
             ? (int?)null
             : ParseNumber(maxLineLengthValue, 1, 1, diagnostics);
 
+        var maxBlankLinesValue = values[ConfigurationKeys.MaxBlankLines];
+        var maxBlankLines = maxBlankLinesValue.Value == Null
+            ? (int?)null
+            : ParseNumber(maxBlankLinesValue, 0, 0, diagnostics);
+
         var separateValue = values[ConfigurationKeys.SeparateAttributeGroups];
         var separate = ParseName(separateValue, Booleans, defaults.SeparateAttributeGroups, diagnostics);
         var groups = lists.GetValueOrDefault(ConfigurationKeys.AttributeGroups) ?? [];
@@ -297,6 +319,10 @@ public static class OptionsResolver
         return new FormatterOptions
         {
             Dialect = ParseName(values[ConfigurationKeys.Dialect], Dialects, defaults.Dialect, diagnostics),
+            IndentElements = ParseName(values[ConfigurationKeys.IndentElements], Booleans, defaults.IndentElements, diagnostics),
+            BreakElements = ParseName(values[ConfigurationKeys.BreakElements], Booleans, defaults.BreakElements, diagnostics),
+            InlineElements = lists.GetValueOrDefault(ConfigurationKeys.InlineElements) ?? defaults.InlineElements,
+            MaxBlankLines = maxBlankLines,
             WrapMode = ParseName(values[ConfigurationKeys.WrapMode], WrapModes, defaults.WrapMode, diagnostics),
             MaxAttributesOnOneLine = ParseNumber(values[ConfigurationKeys.MaxAttributesOnOneLine], 0, defaults.MaxAttributesOnOneLine, diagnostics),
             MaxAttributesPerLine = maxAttributesPerLine,
@@ -311,6 +337,7 @@ public static class OptionsResolver
             MaxLineLength = maxLineLength,
             ClosingBracketOnNewLine = ParseName(values[ConfigurationKeys.ClosingBracketOnNewLine], Booleans, defaults.ClosingBracketOnNewLine, diagnostics),
             SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
+            CollapseEmptyElements = ParseName(values[ConfigurationKeys.CollapseEmptyElements], CollapseModes, defaults.CollapseEmptyElements, diagnostics),
             IndentStyle = ParseName(values[ConfigurationKeys.IndentStyle], IndentStyles, defaults.IndentStyle, diagnostics),
             IndentSize = indentSize,
             TabWidth = tabWidth

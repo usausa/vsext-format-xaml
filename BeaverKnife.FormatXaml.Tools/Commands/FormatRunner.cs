@@ -34,7 +34,7 @@ internal sealed class FormatRunner
                 }
                 else
                 {
-                    files.Add(Process(fullPath, environment.ReadStandardInput(), configuration, false, cancellationToken));
+                    files.Add(Process(fullPath, environment.ReadStandardInput(), configuration, false, request.IncludeTextHash, cancellationToken));
                 }
             }
             else
@@ -59,7 +59,7 @@ internal sealed class FormatRunner
                         continue;
                     }
 
-                    files.Add(ProcessFile(path, configuration, request.Write, cancellationToken));
+                    files.Add(ProcessFile(path, configuration, request.Write, request.IncludeTextHash, cancellationToken));
                 }
             }
 
@@ -103,7 +103,7 @@ internal sealed class FormatRunner
         };
     }
 
-    private FileResult ProcessFile(string fullPath, ResolvedConfiguration configuration, bool write, CancellationToken cancellationToken)
+    private FileResult ProcessFile(string fullPath, ResolvedConfiguration configuration, bool write, bool includeTextHash, CancellationToken cancellationToken)
     {
         byte[] bytes;
         try
@@ -116,10 +116,10 @@ internal sealed class FormatRunner
             return CreateError(fullPath, null, null, [diagnostic]);
         }
 
-        return Process(fullPath, bytes, configuration, write, cancellationToken);
+        return Process(fullPath, bytes, configuration, write, includeTextHash, cancellationToken);
     }
 
-    private FileResult Process(string fullPath, byte[] bytes, ResolvedConfiguration configuration, bool write, CancellationToken cancellationToken)
+    private FileResult Process(string fullPath, byte[] bytes, ResolvedConfiguration configuration, bool write, bool includeTextHash, CancellationToken cancellationToken)
     {
         var document = SourceDocument.Decode(bytes, out var encodingDiagnostic);
         if (encodingDiagnostic is not null)
@@ -127,33 +127,35 @@ internal sealed class FormatRunner
             return CreateError(fullPath, null, null, [encodingDiagnostic]);
         }
 
+        var hash = includeTextHash ? document.TextHash : null;
+
         if (configuration.Options is not { } options)
         {
-            return CreateError(fullPath, null, document.TextHash, configuration.Diagnostics);
+            return CreateError(fullPath, null, hash, configuration.Diagnostics);
         }
 
         var result = XamlFormatter.Format(document.Text, options, cancellationToken);
         if (result.Status != FormatStatus.Success)
         {
-            return CreateError(fullPath, options.Dialect, document.TextHash, result.Diagnostics);
+            return CreateError(fullPath, options.Dialect, hash, result.Diagnostics);
         }
 
         var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
         if (result.Edits.Count == 0)
         {
-            return new FileResult(path, options.Dialect, FileStatus.Unchanged, document.TextHash, [], []);
+            return new FileResult(path, options.Dialect, FileStatus.Unchanged, hash, [], []);
         }
 
         if (!write)
         {
-            return new FileResult(path, options.Dialect, FileStatus.NeedsFormatting, document.TextHash, [], result.Edits) { Source = document.Text, SourceHasUtf8Bom = document.HasUtf8Bom };
+            return new FileResult(path, options.Dialect, FileStatus.NeedsFormatting, hash, [], result.Edits) { Source = document.Text, SourceHasUtf8Bom = document.HasUtf8Bom };
         }
 
         var content = document.Encode(TextEdits.Apply(document.Text, result.Edits));
         var writeDiagnostic = SafeFileWriter.Write(fullPath, document.Bytes, content);
         return writeDiagnostic is null
-            ? new FileResult(path, options.Dialect, FileStatus.Formatted, document.TextHash, [], result.Edits)
-            : CreateError(fullPath, options.Dialect, document.TextHash, [writeDiagnostic]);
+            ? new FileResult(path, options.Dialect, FileStatus.Formatted, hash, [], result.Edits)
+            : CreateError(fullPath, options.Dialect, hash, [writeDiagnostic]);
     }
 
     private FileResult CreateError(string fullPath, Core.Syntax.XamlDialect? dialect, string? hash, IReadOnlyList<Diagnostic> diagnostics) =>

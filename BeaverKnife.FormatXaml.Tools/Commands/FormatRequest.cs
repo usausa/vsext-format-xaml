@@ -6,4 +6,5 @@ internal sealed record FormatRequest(
     bool Write,
     string? Dialect,
     IReadOnlyList<string> Excludes,
-    string? StdinFileName);
+    string? StdinFileName,
+    bool IncludeTextHash);

@@ -14,7 +14,12 @@ public sealed class FormattingInvariantTests
         ["indent"] = static x => x with { AttributeIndent = AttributeIndent.Indent },
         ["unlimited"] = static x => x with { MaxAttributesPerLine = null },
         ["perLine3"] = static x => x with { MaxAttributesOnOneLine = 0, MaxAttributesPerLine = 3 },
-        ["tab"] = static x => x with { IndentStyle = IndentStyle.Tab }
+        ["tab"] = static x => x with { IndentStyle = IndentStyle.Tab },
+        ["noElementLayout"] = static x => x with { IndentElements = false, BreakElements = false, MaxBlankLines = null },
+        ["noBlankLines"] = static x => x with { MaxBlankLines = 0 },
+        ["noInline"] = static x => x with { InlineElements = [] },
+        ["noCollapse"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.None },
+        ["collapseWhitespace"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.Whitespace }
     };
 
     public static TheoryData<string, string> Cases
@@ -55,13 +60,13 @@ public sealed class FormattingInvariantTests
         Assert.Equal(FormatStatus.Success, second.Status);
         Assert.Empty(second.Edits);
 
+        var (collapsedInput, before) = Collapse(fixture.Input, XamlScanner.Scan(fixture.Input, options.Dialect, token).Tokens.Span, options.CollapseEmptyElements);
         if (!options.SortAttributes)
         {
-            Assert.Equal(RemoveWhitespace(fixture.Input), RemoveWhitespace(output));
+            Assert.Equal(RemoveWhitespace(collapsedInput), RemoveWhitespace(output));
         }
 
-        var before = XamlScanner.Scan(fixture.Input, options.Dialect, token).Tokens;
-        var after = XamlScanner.Scan(output, options.Dialect, token).Tokens;
+        var after = GetTokens(output, options.Dialect, token);
         Assert.Equal(before.Count, after.Count);
         for (var i = 0; i < before.Count; i++)
         {
@@ -86,6 +91,54 @@ public sealed class FormattingInvariantTests
             Assert.Equal(expected, actual);
         }
     }
+
+    private static List<XamlToken> GetTokens(string source, XamlDialect dialect, CancellationToken cancellationToken) =>
+        XamlScanner.Scan(source, dialect, cancellationToken).Tokens.ToArray()
+            .Where(x => !IsWhitespaceText(source, x))
+            .ToList();
+
+    private static (string Text, List<XamlToken> Tokens) Collapse(string source, ReadOnlySpan<XamlToken> tokens, CollapseEmptyElements mode)
+    {
+        var edits = new List<TextEdit>();
+        var result = new List<XamlToken>();
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            var end = GetCollapsedEnd(source, tokens, i, mode);
+            if (end >= 0)
+            {
+                edits.Add(new TextEdit(token.Range.End - 1, tokens[end].Range.End - token.Range.End + 1, "/>"));
+                result.Add(token with { IsEmptyElement = true });
+                i = end;
+            }
+            else if (!IsWhitespaceText(source, token))
+            {
+                result.Add(token);
+            }
+        }
+
+        return (TextEdits.Apply(source, edits), result);
+    }
+
+    private static int GetCollapsedEnd(string source, ReadOnlySpan<XamlToken> tokens, int index, CollapseEmptyElements mode)
+    {
+        var token = tokens[index];
+        if ((mode == CollapseEmptyElements.None) || (token.Kind != XamlTokenKind.StartTag) || token.IsProtected || token.IsEmptyElement)
+        {
+            return -1;
+        }
+
+        var next = index + 1;
+        if ((mode == CollapseEmptyElements.Whitespace) && (next < tokens.Length) && IsWhitespaceText(source, tokens[next]))
+        {
+            next++;
+        }
+
+        return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) ? next : -1;
+    }
+
+    private static bool IsWhitespaceText(string source, XamlToken token) =>
+        (token.Kind == XamlTokenKind.Text) && !token.IsProtected && String.IsNullOrWhiteSpace(Text(source, token.Range));
 
     private static string Text(string source, TextRange range) => source.Substring(range.Offset, range.Length);
 

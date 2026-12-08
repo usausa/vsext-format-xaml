@@ -1,5 +1,6 @@
 namespace BeaverKnife.FormatXaml.Core.Cli;
 
+using System.Security.Cryptography;
 using System.Text;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
@@ -64,6 +65,17 @@ public sealed class SourceDocumentTests
 
         Assert.Equal(utf8.TextHash, utf16.TextHash);
         Assert.Matches("^sha256:[0-9a-f]{64}$", utf8.TextHash);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20000)]
+    public void HashMatchesUtf8Bytes(int repeat)
+    {
+        var text = string.Concat(Enumerable.Repeat("a\U0001F600\u3042", repeat)) + "\uD800";
+        var expected = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+        Assert.Equal(expected, SourceDocument.CreateTextHash(text));
     }
 
     private static byte[] Concat(byte[] prefix, byte[] body) => [.. prefix, .. body];

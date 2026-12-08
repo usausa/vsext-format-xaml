@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Sample.ElementLayoutPage">
+    <ContentPage.Resources>
+        <Style x:Key="Title" TargetType="Label">
+            <Setter Property="FontSize" Value="20" />
+        </Style>
+    </ContentPage.Resources>
+
+    <VerticalStackLayout>
+        <Label Text="Title" Style="{StaticResource Title}" /> <!-- trailing -->
+        <Label>
+    Multi-line
+    text
+</Label>
+
+        <Grid />
+        <Grid>
+    </Grid>
+        <Label>
+            <Label.FormattedText>
+                <FormattedString>
+                    <Span Text="A" />
+                    <Span Text="B" />
+                </FormattedString>
+            </Label.FormattedText>
+        </Label>
+        <!--
+            comment
+          -->
+        <Button Text="OK"
+                Command="{Binding OkCommand}"
+                Margin="4" />
+    </VerticalStackLayout>
+</ContentPage>

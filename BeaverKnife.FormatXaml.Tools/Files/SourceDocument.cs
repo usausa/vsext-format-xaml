@@ -1,5 +1,6 @@
 namespace BeaverKnife.FormatXaml.Tools.Files;
 
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -34,8 +35,21 @@ internal sealed partial class SourceDocument
 
     public string TextHash => CreateTextHash(Text);
 
-    public static string CreateTextHash(string text) =>
-        "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    public static string CreateTextHash(string text)
+    {
+        var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(text));
+        try
+        {
+            var length = Encoding.UTF8.GetBytes(text, buffer);
+            Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+            SHA256.HashData(buffer.AsSpan(0, length), digest);
+            return "sha256:" + Convert.ToHexStringLower(digest);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
 
     public static SourceDocument Decode(byte[] bytes, out Diagnostic? diagnostic)
     {
@@ -69,10 +83,9 @@ internal sealed partial class SourceDocument
 
     public byte[] Encode(string text)
     {
-        var body = Encoding.GetBytes(text);
-        var result = new byte[PreambleLength + body.Length];
+        var result = new byte[PreambleLength + Encoding.GetByteCount(text)];
         Bytes.Span[..PreambleLength].CopyTo(result);
-        body.CopyTo(result, PreambleLength);
+        Encoding.GetBytes(text, result.AsSpan(PreambleLength));
         return result;
     }
 

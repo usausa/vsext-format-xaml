@@ -22,9 +22,12 @@ public sealed class AttributeGroupMatcher
 
     private readonly Dictionary<string, AttributeRank> cache = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, AttributeRank>.AlternateLookup<ReadOnlySpan<char>> cacheLookup;
+
     private AttributeGroupMatcher(int groupCount)
     {
         GroupCount = groupCount;
+        cacheLookup = cache.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 
     public int GroupCount { get; }
@@ -78,8 +81,7 @@ public sealed class AttributeGroupMatcher
 
     public AttributeRank GetRank(ReadOnlySpan<char> name)
     {
-        var lookup = cache.GetAlternateLookup<ReadOnlySpan<char>>();
-        if (lookup.TryGetValue(name, out var cached))
+        if (cacheLookup.TryGetValue(name, out var cached))
         {
             return cached;
         }

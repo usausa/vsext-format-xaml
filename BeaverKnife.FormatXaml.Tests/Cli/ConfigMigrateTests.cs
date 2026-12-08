@@ -55,6 +55,10 @@ public sealed class ConfigMigrateTests
         Assert.True(options.SortAttributes);
         Assert.True(options.SortAttributesByName);
         Assert.Null(options.MaxLineLength);
+        Assert.True(options.IndentElements);
+        Assert.True(options.BreakElements);
+        Assert.Null(options.MaxBlankLines);
+        Assert.Equal(CollapseEmptyElements.Whitespace, options.CollapseEmptyElements);
     }
 
     [Fact]
@@ -73,6 +77,8 @@ public sealed class ConfigMigrateTests
         Assert.Contains("ignored     ThicknessSeparator = None (line 15)", result.Output, StringComparison.Ordinal);
         Assert.Contains("unsupported FormatMarkupExtension = true (default)", result.Output, StringComparison.Ordinal);
         Assert.Contains("unknown     Unknown = 1 (line 17)", result.Output, StringComparison.Ordinal);
+        Assert.Contains("approximate (element layout) = always (default) -> indentElements = true, breakElements = true, maxBlankLines = null: XAML Styler also changes the whitespace in text and comments.", result.Output, StringComparison.Ordinal);
+        Assert.True(result.Output.IndexOf("(element layout)", StringComparison.Ordinal) < result.Output.IndexOf("Unknown = 1", StringComparison.Ordinal));
         Assert.Contains("\"attributeGroups\": [", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(temp.Combine(ConfigurationKeys.FileName)));
     }
@@ -94,6 +100,42 @@ public sealed class ConfigMigrateTests
         var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "ReorderVSM");
         Assert.Equal("unsupported", item.GetProperty("status").GetString());
         Assert.Equal(14, item.GetProperty("line").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("null", "\"Mixed\"", "ignored")]
+    [InlineData("true", "\"Spaces\"", "converted")]
+    [InlineData("true", "1", "converted")]
+    [InlineData("true", "\"Mixed\"", "approximate")]
+    public async Task AttributeIndentationStyleDependsOnTabs(string tabs, string style, string status)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"IndentWithTabs\": {tabs}, \"AttributeIndentationStyle\": {style} }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var item = document.RootElement.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "AttributeIndentationStyle");
+        Assert.Equal(status, item.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("true", "whitespace")]
+    [InlineData("false", "none")]
+    public async Task EmptyElementsAreConverted(string remove, string expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"RemoveEndingTagOfEmptyElement\": {remove} }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(expected, root.GetProperty("configuration").GetProperty("collapseEmptyElements").GetString());
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "RemoveEndingTagOfEmptyElement");
+        Assert.Equal("converted", item.GetProperty("status").GetString());
     }
 
     [Fact]

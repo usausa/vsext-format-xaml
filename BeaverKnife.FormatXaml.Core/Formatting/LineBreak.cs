@@ -13,40 +13,42 @@ internal static class LineBreak
         var lf = new Counter(Lf);
         var crLf = new Counter(CrLf);
         var cr = new Counter(Cr);
-        for (var i = 0; i < source.Length; i++)
+        var span = source.AsSpan();
+        var position = 0;
+        while (true)
         {
-            if (source[i] == '\n')
+            var found = span[position..].IndexOfAny('\r', '\n');
+            if (found < 0)
             {
-                lf.Add(i);
+                break;
             }
-            else if (source[i] == '\r')
+
+            var index = position + found;
+            if (span[index] == '\n')
             {
-                if ((i + 1 < source.Length) && (source[i + 1] == '\n'))
-                {
-                    crLf.Add(i);
-                    i++;
-                }
-                else
-                {
-                    cr.Add(i);
-                }
+                lf.Add(index);
+                position = index + 1;
+            }
+            else if ((index + 1 < span.Length) && (span[index + 1] == '\n'))
+            {
+                crLf.Add(index);
+                position = index + 2;
+            }
+            else
+            {
+                cr.Add(index);
+                position = index + 1;
             }
         }
 
-        var selected = lf;
-        foreach (var candidate in (Counter[])[crLf, cr])
-        {
-            if ((candidate.Count > selected.Count) ||
-                ((candidate.Count == selected.Count) && (candidate.First < selected.First)))
-            {
-                selected = candidate;
-            }
-        }
-
+        var selected = Select(Select(lf, crLf), cr);
         return selected.Count == 0 ? Lf : selected.Value;
     }
 
-    private sealed class Counter
+    private static Counter Select(Counter current, Counter candidate) =>
+        (candidate.Count > current.Count) || ((candidate.Count == current.Count) && (candidate.First < current.First)) ? candidate : current;
+
+    private struct Counter
     {
         public Counter(string value)
         {

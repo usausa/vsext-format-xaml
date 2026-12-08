@@ -1,10 +1,12 @@
 namespace BeaverKnife.FormatXaml.Core.Syntax;
 
-public sealed record XamlToken(XamlTokenKind Kind, TextRange Range)
+using System.Collections.Immutable;
+
+public readonly record struct XamlToken(XamlTokenKind Kind, TextRange Range)
 {
     public TextRange Name { get; init; }
 
-    public IReadOnlyList<XamlAttributeToken> Attributes { get; init; } = [];
+    public ImmutableArray<XamlAttributeToken> Attributes { get; init; } = [];
 
     public bool IsEmptyElement { get; init; }
 

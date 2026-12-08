@@ -17,7 +17,8 @@ public sealed class AttributeSortTests
     [InlineData("<Label xmlns:x=\"x\" Text=\"t\" x:Name=\"n\" xmlns=\"a\" />", "<Label xmlns=\"a\" xmlns:x=\"x\" x:Name=\"n\" Text=\"t\" />")]
     [InlineData("<Label xmlns:d=\"d\" d:Text=\"s\" Text=\"t\" />", "<Label xmlns:d=\"d\" Text=\"t\" d:Text=\"s\" />")]
     [InlineData("<Label Text=\"a\nb\" Margin=\"1\" />", "<Label Margin=\"1\" Text=\"a\nb\" />")]
-    [InlineData("<Label Padding=\"1\" Margin=\"2\"></Label>", "<Label Margin=\"2\" Padding=\"1\"></Label>")]
+    [InlineData("<Label Padding=\"1\" Margin=\"2\"></Label>", "<Label Margin=\"2\" Padding=\"1\" />")]
+    [InlineData("<Label Padding=\"1\" Margin=\"2\">A</Label>", "<Label Margin=\"2\" Padding=\"1\">A</Label>")]
     [InlineData("<Label />", "<Label />")]
     [InlineData("<Label Text=\"t\" />", "<Label Text=\"t\" />")]
     public void AttributesAreSorted(string source, string expected)
@@ -105,7 +106,7 @@ public sealed class AttributeSortTests
     public void SafetyCheckComparesAttributes(string replacement, bool expected)
     {
         const string source = "<Grid A=\"1\" B=\"2\" />";
-        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, TestContext.Current.CancellationToken).Tokens;
+        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, TestContext.Current.CancellationToken).Tokens.Span;
 
         Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(5, 13, replacement)], tokens, XamlDialect.Xml, TestContext.Current.CancellationToken));
     }
@@ -116,7 +117,7 @@ public sealed class AttributeSortTests
     [InlineData("<Grid A=\"1\" B=\"2\" />", 5, 1, "x")]
     public void SafetyCheckRejectsEditsOutsideAttributeRegions(string source, int offset, int length, string replacement)
     {
-        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, TestContext.Current.CancellationToken).Tokens;
+        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, TestContext.Current.CancellationToken).Tokens.Span;
 
         Assert.False(XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, XamlDialect.Xml, TestContext.Current.CancellationToken));
     }

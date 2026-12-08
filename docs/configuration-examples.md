@@ -12,12 +12,16 @@ Results of formatting the following input with each `.format-xaml.json` setting.
 ```
 
 A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>`.  
-The indent of element lines, attribute values, line breaks in attribute values and `xml:space="preserve"` elements are not changed.
+Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed.
 
 ## Default
 
 ```json
 {
+  "indentElements": true,
+  "breakElements": true,
+  "maxBlankLines": 1,
+  "collapseEmptyElements": "empty",
   "wrapMode": "attributes",
   "maxAttributesOnOneLine": 2,
   "maxAttributesPerLine": 1,
@@ -133,7 +137,42 @@ One indent level follows `indentStyle` and `indentSize`. `"indentSize": 2` with 
   Content="Save" />
 ```
 
-`"indentStyle": "tab"` uses one tab per level. With `"attributeIndent": "align"`, the aligned part is filled with spaces, and tabs in the element line are kept.
+`"indentStyle": "tab"` uses one tab per level. With `"attributeIndent": "align"`, the aligned part after the indent is filled with spaces.
+
+## indentElements / breakElements
+
+The default settings format the following input:
+
+```xml
+<StackPanel><Button Content="Save"/>
+  <TextBlock Text="Title" /></StackPanel>
+```
+
+```xml
+<StackPanel>
+    <Button Content="Save" />
+    <TextBlock Text="Title" />
+</StackPanel>
+```
+
+`"breakElements": false` only indents element lines.
+
+```xml
+<StackPanel><Button Content="Save" />
+    <TextBlock Text="Title" /></StackPanel>
+```
+
+`"indentElements": false` keeps the indent of existing lines. Lines added by `breakElements` are indented by the element depth.
+
+Elements are not broken into lines in elements that contain text, such as `<Label>Hello<Span /></Label>`.
+
+## inlineElements
+
+Elements are not broken into lines in these elements and their descendants, because whitespace between elements is displayed as a space. `<TextBlock><Run Text="Hello" /><Bold>World</Bold></TextBlock>` is not changed. Names are compared as written, including the prefix.
+
+## maxBlankLines
+
+`1` reduces consecutive blank lines between tags to 1. `0` removes them, and `null` keeps them. Blank lines in text are not changed.
 
 ## noWrapElements
 
@@ -224,3 +263,23 @@ Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attr
         Margin="4"
         Content="Save"/>
 ```
+
+## collapseEmptyElements
+
+`"empty"` changes elements with no content to empty-element tags.
+
+```xml
+<Grid></Grid>
+<Grid>
+</Grid>
+```
+
+```xml
+<Grid />
+<Grid>
+</Grid>
+```
+
+`"whitespace"` also changes the second `Grid`, and `"none"` keeps end tags. Avalonia passes whitespace-only content to type converters (`<SolidColorBrush> </SolidColorBrush>` calls `SolidColorBrush.Parse(" ")`), so `"whitespace"` can change the result in Avalonia.
+
+Elements that contain comments, CDATA, processing instructions or character references, and elements in `xml:space="preserve"`, are not changed.

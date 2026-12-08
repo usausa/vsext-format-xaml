@@ -186,7 +186,8 @@ internal sealed class CliApplication
             write,
             parseResult.GetValue(dialectOption),
             parseResult.GetValue(excludeOption) ?? [],
-            stdinFileName);
+            stdinFileName,
+            format == FormatJson);
         var result = new FormatRunner(environment).Run(request, cancellationToken);
 
         switch (format)

@@ -1,6 +1,8 @@
 namespace BeaverKnife.FormatXaml.Core.Formatting;
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Options;
@@ -9,6 +11,10 @@ using BeaverKnife.FormatXaml.Core.Syntax;
 public static class XamlFormatter
 {
     public const int MaxSourceLength = 16 * 1024 * 1024;
+
+    private const string EmptyElementClose = "/>";
+
+    private const int MaxStackAttributes = 32;
 
     private const string DialectRequiredMessage =
         "Undeclared namespace prefix. Set \"dialect\": \"maui11\" in .format-xaml.json or '--dialect maui11' for MAUI 11 implicit namespaces.";
@@ -36,8 +42,9 @@ public static class XamlFormatter
             return Fail(FormatStatus.LimitExceeded, scan.Diagnostic);
         }
 
-        var edits = TagLayout.CreateEdits(source, scan.Tokens, options, cancellationToken);
-        if (!IsSafe(source, edits, scan.Tokens, options.Dialect, cancellationToken))
+        var tokens = scan.Tokens.Span;
+        var edits = TagLayout.CreateEdits(source, tokens, options, cancellationToken);
+        if (!IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, options.Dialect, cancellationToken))
         {
             return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
         }
@@ -60,9 +67,19 @@ public static class XamlFormatter
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineLength, nameof(options));
         }
 
-        if ((options.NoWrapElements.Count > XamlNames.MaxElementNames) || !options.NoWrapElements.All(XamlNames.IsValidElementName))
+        if (options.MaxBlankLines is { } maxBlankLines)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(maxBlankLines, nameof(options));
+        }
+
+        if (!IsValidElementNames(options.NoWrapElements))
         {
             throw new ArgumentException("Invalid element name in NoWrapElements.", nameof(options));
+        }
+
+        if (!IsValidElementNames(options.InlineElements))
+        {
+            throw new ArgumentException("Invalid element name in InlineElements.", nameof(options));
         }
 
         if (options.SeparateAttributeGroups && (options.AttributeGroups.Count == 0))
@@ -78,7 +95,10 @@ public static class XamlFormatter
         AttributeGroupMatcher.Create(options.AttributeGroups);
     }
 
-    internal static bool IsSafe(string source, IReadOnlyList<TextEdit> edits, IReadOnlyList<XamlToken> tokens, XamlDialect dialect, CancellationToken cancellationToken)
+    private static bool IsValidElementNames(IReadOnlyList<string> names) =>
+        (names.Count <= XamlNames.MaxElementNames) && names.All(XamlNames.IsValidElementName);
+
+    internal static bool IsSafe(string source, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<XamlToken> tokens, XamlDialect dialect, CancellationToken cancellationToken)
     {
         if (!TextEdits.IsValid(source, edits))
         {
@@ -86,7 +106,9 @@ public static class XamlFormatter
         }
 
         Dictionary<int, int>? regions = null;
-        foreach (var edit in edits)
+        Dictionary<int, int>? collapses = null;
+        var rescan = false;
+        foreach (ref readonly var edit in edits)
         {
             if (IsWhitespace(source.AsSpan(edit.Offset, edit.Length)) && IsWhitespace(edit.Replacement))
             {
@@ -94,21 +116,47 @@ public static class XamlFormatter
             }
 
             regions ??= GetAttributeRegions(tokens);
-            if (!regions.TryGetValue(edit.Offset, out var end) || (end != edit.Offset + edit.Length))
+            collapses ??= GetCollapseRegions(source, tokens);
+            var editEnd = edit.Offset + edit.Length;
+            if (collapses.TryGetValue(editEnd, out var closeOffset))
+            {
+                if ((edit.Offset <= closeOffset) &&
+                    IsWhitespace(source.AsSpan(edit.Offset, closeOffset - edit.Offset)) &&
+                    edit.Replacement.EndsWith(EmptyElementClose, StringComparison.Ordinal) &&
+                    IsWhitespace(edit.Replacement.AsSpan(0, edit.Replacement.Length - EmptyElementClose.Length)))
+                {
+                    continue;
+                }
+
+                if (regions.TryGetValue(edit.Offset, out var attributesEnd) &&
+                    (attributesEnd == closeOffset) &&
+                    edit.Replacement.EndsWith(EmptyElementClose, StringComparison.Ordinal))
+                {
+                    rescan = true;
+                    continue;
+                }
+
+                return false;
+            }
+
+            if (!regions.TryGetValue(edit.Offset, out var end) || (end != editEnd))
             {
                 return false;
             }
+
+            rescan = true;
         }
 
-        return (regions is null) || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, dialect, cancellationToken);
+        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, dialect, cancellationToken);
     }
 
-    private static Dictionary<int, int> GetAttributeRegions(IEnumerable<XamlToken> tokens)
+    private static Dictionary<int, int> GetAttributeRegions(ReadOnlySpan<XamlToken> tokens)
     {
         var regions = new Dictionary<int, int>();
-        foreach (var token in tokens)
+        for (var i = 0; i < tokens.Length; i++)
         {
-            if ((token.Kind == XamlTokenKind.StartTag) && !token.IsProtected && (token.Attributes.Count > 1))
+            ref readonly var token = ref tokens[i];
+            if ((token.Kind == XamlTokenKind.StartTag) && !token.IsProtected && (token.Attributes.Length > 1))
             {
                 regions[token.Name.End] = token.Range.End - (token.IsEmptyElement ? 2 : 1);
             }
@@ -117,19 +165,50 @@ public static class XamlFormatter
         return regions;
     }
 
-    private static bool IsEquivalent(string source, string output, IReadOnlyList<XamlToken> tokens, XamlDialect dialect, CancellationToken cancellationToken)
+    private static Dictionary<int, int> GetCollapseRegions(string source, ReadOnlySpan<XamlToken> tokens)
+    {
+        var regions = new Dictionary<int, int>();
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            ref readonly var token = ref tokens[i];
+            if ((token.Kind != XamlTokenKind.StartTag) || token.IsProtected || token.IsEmptyElement)
+            {
+                continue;
+            }
+
+            var next = SkipWhitespaceText(source, tokens, i + 1);
+            if ((next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag))
+            {
+                regions[tokens[next].Range.End] = token.Range.End - 1;
+            }
+        }
+
+        return regions;
+    }
+
+    private static bool IsEquivalent(string source, string output, ReadOnlySpan<XamlToken> tokens, XamlDialect dialect, CancellationToken cancellationToken)
     {
         var scan = XamlScanner.Scan(output, dialect, cancellationToken);
-        if ((scan.Diagnostic is not null) || (scan.Tokens.Count != tokens.Count))
+        if (scan.Diagnostic is not null)
         {
             return false;
         }
 
-        for (var i = 0; i < tokens.Count; i++)
+        var outputTokens = scan.Tokens.Span;
+        var i = 0;
+        var j = 0;
+        while (true)
         {
-            var before = tokens[i];
-            var after = scan.Tokens[i];
-            if (before.Kind != after.Kind)
+            i = SkipWhitespaceText(source, tokens, i);
+            j = SkipWhitespaceText(output, outputTokens, j);
+            if ((i == tokens.Length) || (j == outputTokens.Length))
+            {
+                return (i == tokens.Length) && (j == outputTokens.Length);
+            }
+
+            ref readonly var before = ref tokens[i++];
+            ref readonly var after = ref outputTokens[j++];
+            if ((before.Kind != after.Kind) || (before.IsProtected != after.IsProtected))
             {
                 return false;
             }
@@ -144,52 +223,67 @@ public static class XamlFormatter
                 continue;
             }
 
-            if ((before.IsEmptyElement != after.IsEmptyElement) ||
+            var collapsed = !before.IsEmptyElement && after.IsEmptyElement;
+            if (((before.IsEmptyElement != after.IsEmptyElement) && !collapsed) ||
                 !source.AsSpan(before.Range.Offset, before.Name.End - before.Range.Offset).SequenceEqual(output.AsSpan(after.Range.Offset, after.Name.End - after.Range.Offset)) ||
-                !AreAttributesEquivalent(source, before, output, after))
+                !AreAttributesEquivalent(source, before.Attributes.AsSpan(), output, after.Attributes.AsSpan()))
             {
                 return false;
             }
-        }
 
-        return true;
+            if (collapsed)
+            {
+                i = SkipWhitespaceText(source, tokens, i);
+                if ((i == tokens.Length) || (tokens[i].Kind != XamlTokenKind.EndTag))
+                {
+                    return false;
+                }
+
+                i++;
+            }
+        }
     }
 
-    private static bool AreAttributesEquivalent(string source, XamlToken before, string output, XamlToken after)
+    private static int SkipWhitespaceText(string text, ReadOnlySpan<XamlToken> tokens, int index)
     {
-        if (before.Attributes.Count != after.Attributes.Count)
+        while ((index < tokens.Length) &&
+               (tokens[index].Kind == XamlTokenKind.Text) &&
+               !tokens[index].IsProtected &&
+               IsWhitespace(GetText(text, tokens[index].Range)))
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    [SkipLocalsInit]
+    private static bool AreAttributesEquivalent(string source, ReadOnlySpan<XamlAttributeToken> before, string output, ReadOnlySpan<XamlAttributeToken> after)
+    {
+        var count = before.Length;
+        if (count != after.Length)
         {
             return false;
         }
 
         var same = true;
-        for (var i = 0; same && (i < before.Attributes.Count); i++)
+        for (var i = 0; same && (i < count); i++)
         {
-            same = GetText(source, before.Attributes[i].Range).SequenceEqual(GetText(output, after.Attributes[i].Range));
+            same = GetText(source, before[i].Range).SequenceEqual(GetText(output, after[i].Range));
         }
 
-        return same || GetAttributeTexts(source, before).SequenceEqual(GetAttributeTexts(output, after), StringComparer.Ordinal);
-    }
-
-    private static List<string> GetAttributeTexts(string text, XamlToken token)
-    {
-        var list = new List<string>(token.Attributes.Count);
-        foreach (var attribute in token.Attributes)
+        if (same)
         {
-            list.Add(GetText(text, attribute.Range).ToString());
+            return true;
         }
 
-        list.Sort(StringComparer.Ordinal);
-        return list;
-    }
-
-    private static ReadOnlySpan<char> GetText(string text, TextRange range) => text.AsSpan(range.Offset, range.Length);
-
-    private static bool IsWhitespace(ReadOnlySpan<char> text)
-    {
-        foreach (var c in text)
+        var left = count <= MaxStackAttributes ? stackalloc int[MaxStackAttributes] : new int[count];
+        var right = count <= MaxStackAttributes ? stackalloc int[MaxStackAttributes] : new int[count];
+        SortByText(source, before, left[..count]);
+        SortByText(output, after, right[..count]);
+        for (var i = 0; i < count; i++)
         {
-            if (c is not (' ' or '\t' or '\r' or '\n'))
+            if (!GetText(source, before[left[i]].Range).SequenceEqual(GetText(output, after[right[i]].Range)))
             {
                 return false;
             }
@@ -197,6 +291,26 @@ public static class XamlFormatter
 
         return true;
     }
+
+    private static void SortByText(string text, ReadOnlySpan<XamlAttributeToken> attributes, Span<int> order)
+    {
+        for (var i = 0; i < order.Length; i++)
+        {
+            var value = GetText(text, attributes[i].Range);
+            var j = i;
+            while ((j > 0) && (GetText(text, attributes[order[j - 1]].Range).SequenceCompareTo(value) > 0))
+            {
+                order[j] = order[j - 1];
+                j--;
+            }
+
+            order[j] = i;
+        }
+    }
+
+    private static ReadOnlySpan<char> GetText(string text, TextRange range) => text.AsSpan(range.Offset, range.Length);
+
+    private static bool IsWhitespace(ReadOnlySpan<char> text) => XmlWhitespace.IsWhitespace(text);
 
     private static Diagnostic? Validate(string source, XamlDialect dialect)
     {

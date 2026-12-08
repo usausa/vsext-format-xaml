@@ -19,6 +19,16 @@
     "indentStyle": { "enum": [ "space", "tab" ], "default": "space" },
     "indentSize": { "type": "integer", "minimum": 1, "default": 4 },
     "tabWidth": { "type": "integer", "minimum": 1, "description": "Defaults to indentSize when indentSize is set, otherwise 4." },
+    "indentElements": { "type": "boolean", "default": true, "description": "Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth." },
+    "breakElements": { "type": "boolean", "default": true, "description": "Put each element on its own line in element-only content." },
+    "inlineElements": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[^\\s:]+(:[^\\s:]+)?$" },
+      "maxItems": 1024,
+      "default": [ "TextBlock", "RichTextBlock", "SelectableTextBlock", "Paragraph", "Span", "Run", "Bold", "Italic", "Underline", "Hyperlink", "InlineUIContainer", "AnchoredBlock" ],
+      "description": "Element names whose content is not broken into lines."
+    },
+    "maxBlankLines": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": 1, "description": "Maximum number of consecutive blank lines between tags. null keeps all blank lines." },
     "wrapMode": { "enum": [ "none", "attributes" ], "default": "attributes" },
     "maxAttributesOnOneLine": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 2 },
     "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": 1 },
@@ -45,6 +55,7 @@
     "maxLineLength": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum line length in wrapped elements." },
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
+    "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },
     "dialect": { "enum": [ "auto", "xml", "maui11", "avalonia" ], "default": "auto" },
     "exclude": {
       "type": "array",

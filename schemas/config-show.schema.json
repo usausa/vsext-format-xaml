@@ -26,7 +26,7 @@
       "required": [ "key", "value", "origin", "path", "line" ],
       "properties": {
         "key": {
-          "enum": [ "indentStyle", "indentSize", "tabWidth", "wrapMode", "maxAttributesOnOneLine", "maxAttributesPerLine", "firstAttributeOnSameLine", "fillFirstLine", "attributeIndent", "noWrapElements", "separateAttributeGroups", "attributeGroups", "sortAttributes", "sortAttributesByName", "maxLineLength", "closingBracketOnNewLine", "spaceBeforeClosingSlash", "dialect", "exclude" ]
+          "enum": [ "indentStyle", "indentSize", "tabWidth", "indentElements", "breakElements", "inlineElements", "maxBlankLines", "wrapMode", "maxAttributesOnOneLine", "maxAttributesPerLine", "firstAttributeOnSameLine", "fillFirstLine", "attributeIndent", "noWrapElements", "separateAttributeGroups", "attributeGroups", "sortAttributes", "sortAttributesByName", "maxLineLength", "closingBracketOnNewLine", "spaceBeforeClosingSlash", "collapseEmptyElements", "dialect", "exclude" ]
         },
         "value": { "type": "string" },
         "origin": { "enum": [ "default", "file", "explicit" ] },

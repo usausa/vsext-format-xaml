@@ -41,6 +41,7 @@ internal static class XamlStylerMigrator
     private const string CommentPadding = "CommentPadding";
     private const string IgnoreDesignTimeReferencePrefix = "IgnoreDesignTimeReferencePrefix";
     private const string SuppressProcessing = "SuppressProcessing";
+    private const string ElementLayout = "(element layout)";
 
     private const string SameBehavior = "Same as this tool.";
     private const string VisualStudioSetting = "Uses the Visual Studio setting.";
@@ -147,6 +148,14 @@ internal static class XamlStylerMigrator
         ConvertGroupSettings(context, groups);
         ConvertOthers(context);
         context.Items.Sort(static (x, y) => GetIndex(x.Key).CompareTo(GetIndex(y.Key)));
+        context.AddBehavior(
+            ElementLayout,
+            "always",
+            MigrationStatus.Approximate,
+            "XAML Styler also changes the whitespace in text and comments.",
+            (ConfigurationKeys.IndentElements, true),
+            (ConfigurationKeys.BreakElements, true),
+            (ConfigurationKeys.MaxBlankLines, null));
         context.Items.AddRange(unknown);
 
         if (diagnostics.Count > 0)
@@ -224,13 +233,17 @@ internal static class XamlStylerMigrator
             context.Add(AttributeIndentation, MigrationStatus.Approximate, String.Format(CultureInfo.InvariantCulture, "Indented by one indent level instead of {0} spaces.", indentation), (ConfigurationKeys.AttributeIndent, "indent"));
         }
 
-        if (tabs == true)
+        if (tabs != true)
         {
-            context.Add(AttributeIndentationStyle, MigrationStatus.Approximate, "The aligned part is filled with spaces, and tabs in the element line are kept.");
+            context.Add(AttributeIndentationStyle, MigrationStatus.Ignored, "Only used with tab indentation.");
+        }
+        else if ((int)context[AttributeIndentationStyle].Value! == 1)
+        {
+            context.Add(AttributeIndentationStyle, MigrationStatus.Converted, SameBehavior);
         }
         else
         {
-            context.Add(AttributeIndentationStyle, MigrationStatus.Ignored, "Only used with tab indentation.");
+            context.Add(AttributeIndentationStyle, MigrationStatus.Approximate, "The aligned part is filled with spaces, and tabs in the element line are kept.");
         }
 
         var bracket = (bool)context[PutEndingBracketOnNewLine].Value!;
@@ -241,6 +254,7 @@ internal static class XamlStylerMigrator
             (ConfigurationKeys.ClosingBracketOnNewLine, bracket));
 
         context.Add(SpaceBeforeClosingSlash, MigrationStatus.Converted, null, (ConfigurationKeys.SpaceBeforeClosingSlash, (bool)context[SpaceBeforeClosingSlash].Value!));
+        context.Add(RemoveEndingTagOfEmptyElement, MigrationStatus.Converted, null, (ConfigurationKeys.CollapseEmptyElements, (bool)context[RemoveEndingTagOfEmptyElement].Value! ? "whitespace" : "none"));
     }
 
     private static void ConvertGroupSettings(Context context, GroupConversion groups)
@@ -293,7 +307,6 @@ internal static class XamlStylerMigrator
             context.Add(FirstLineAttributes, MigrationStatus.Unsupported, "Attributes are not moved to the first line.");
         }
 
-        AddUnsupportedIf(context, RemoveEndingTagOfEmptyElement, "Empty elements are not shortened.");
         AddUnsupportedUnlessFirst(context, RootElementLineBreakRule, "The root element uses the same rules as other elements.");
         AddUnsupportedUnlessFirst(context, ReorderVsm, ChildrenNotReordered);
         AddUnsupportedIf(context, ReorderGridChildren, ChildrenNotReordered);
@@ -455,18 +468,26 @@ internal static class XamlStylerMigrator
         public void Add(string name, MigrationStatus status, string? message, params (string Key, object? Value)[] targets)
         {
             var value = values[name];
-            foreach (var (key, target) in targets)
-            {
-                Configuration[key] = target;
-            }
-
             if (value.HasRawControlCharacter)
             {
                 message = message is null ? "Line breaks in the string were accepted." : message + " Line breaks in the string were accepted.";
             }
 
+            AddItem(name, FormatValue(value.Setting, value.Value), value.Line, status, message, targets);
+        }
+
+        public void AddBehavior(string name, string value, MigrationStatus status, string message, params (string Key, object? Value)[] targets) =>
+            AddItem(name, value, null, status, message, targets);
+
+        private void AddItem(string name, string value, int? line, MigrationStatus status, string? message, (string Key, object? Value)[] targets)
+        {
+            foreach (var (key, target) in targets)
+            {
+                Configuration[key] = target;
+            }
+
             var targetText = targets.Length == 0 ? null : String.Join(", ", targets.Select(static x => x.Key + " = " + FormatTarget(x.Value)));
-            Items.Add(new MigrationItem(name, FormatValue(value.Setting, value.Value), value.Line, status, targetText, message));
+            Items.Add(new MigrationItem(name, value, line, status, targetText, message));
         }
     }
 }
