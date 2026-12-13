@@ -27,7 +27,7 @@ Attribute values, text, comments, line endings and encoding are not changed. Att
 
 ## Visual Studio extension
 
-For Visual Studio 2026 18.12 or later (x64).
+For Visual Studio 2026 18.12 or later (x64 and Arm64).
 
 - Formats XAML files on save
 - `Tools > Format XAML Document` formats the active document
@@ -154,4 +154,4 @@ See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/ma
 - Up to 16M characters per file and an element depth of 512.
 - MAUI 11 implicit namespaces require `"dialect": "maui11"`. WPF and WinUI files are handled as generic XAML.
 - The output is not compatible with XAML Styler.
-- Tested with Visual Studio 2026 18.12, .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.
+- Tested with Visual Studio 2026 18.12 (x64), .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.
