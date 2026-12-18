@@ -50,6 +50,7 @@ dotnet tool install -g BeaverKnife.FormatXaml.Tool
 format-xaml check src
 format-xaml format src --dry-run --format diff
 format-xaml format src --write
+format-xaml format - --stdin-filename src/MainPage.xaml --stdout < src/MainPage.xaml
 format-xaml config show src/MainPage.xaml
 format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 ```
@@ -57,7 +58,7 @@ format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 | Command | Description |
 |---|---|
 | `check <paths>` | Check whether files need formatting |
-| `format <paths>` | Format files. Specify `--write` or `--dry-run` |
+| `format <paths>` | Format files. Specify `--write`, `--dry-run` or `--stdout` |
 | `config show <path>` | Show the resolved configuration for a file |
 | `config migrate <path>` | Convert `Settings.XamlStyler` to `.format-xaml.json` and report how each setting is handled. `--output <path>` writes a new file |
 
@@ -65,11 +66,14 @@ format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 |---|---|
 | `--write` | Write formatted files |
 | `--dry-run` | Report changes without writing files |
+| `--stdout` | Write the formatted text to stdout. Requires `-` as the path |
 | `--format <text\|json\|diff>` | Report format. `diff` is only available with `format --dry-run` |
 | `--dialect <auto\|xml\|maui11\|avalonia>` | XAML dialect |
 | `--exclude <pattern>` | Glob pattern of paths to exclude |
 | `--stdin-filename <path>` | Path used for configuration when reading from stdin (`-`) |
 | `--output <path>` | Write the converted configuration to a new file (`config migrate`) |
+
+`--stdout` writes the whole text in the input encoding and writes diagnostics to stderr. Nothing is written to stdout on errors. An excluded file is written as is.
 
 | Exit code | Meaning |
 |---|---|

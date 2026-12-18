@@ -17,6 +17,11 @@ var environment = new CliEnvironment(
         using var buffer = new MemoryStream();
         input.CopyTo(buffer);
         return buffer.ToArray();
+    },
+    static content =>
+    {
+        using var output = Console.OpenStandardOutput();
+        output.Write(content.Span);
     });
 
 return await new CliApplication(environment).RunAsync(args, cancellation.Token).ConfigureAwait(false);

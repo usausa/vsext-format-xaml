@@ -56,6 +56,11 @@ internal sealed class CliApplication
         Description = "Write formatted files."
     };
 
+    private readonly Option<bool> stdoutOption = new("--stdout")
+    {
+        Description = "Write the formatted text to stdout. Requires '-' as the path."
+    };
+
     private readonly Argument<string[]> pathsArgument = new("paths")
     {
         Description = "Files or directories. Use '-' to read from stdin.",
@@ -94,6 +99,7 @@ internal sealed class CliApplication
         AddFormatSymbols(formatCommand);
         formatCommand.Add(dryRunOption);
         formatCommand.Add(writeOption);
+        formatCommand.Add(stdoutOption);
         formatCommand.SetAction((parseResult, token) => Task.FromResult(RunFormat(parseResult, CommandNames.Format, token)));
 
         var showCommand = new Command("show", "Show the resolved configuration for a file.")
@@ -173,8 +179,10 @@ internal sealed class CliApplication
         var stdinFileName = parseResult.GetValue(stdinFileNameOption);
         var dryRun = parseResult.GetValue(dryRunOption);
         var write = parseResult.GetValue(writeOption);
+        var stdout = parseResult.GetValue(stdoutOption);
+        var formatSpecified = parseResult.GetResult(formatOption) is { Implicit: false };
 
-        var errors = ValidateFormat(command, paths, format, stdinFileName, dryRun, write);
+        var errors = ValidateFormat(command, paths, format, formatSpecified, stdinFileName, dryRun, write, stdout);
         if (errors.Count > 0)
         {
             return WriteArgumentErrors(parseResult, errors);
@@ -183,12 +191,23 @@ internal sealed class CliApplication
         var request = new FormatRequest(
             command,
             paths.Length == 0 ? ["."] : paths,
-            write,
+            write ? FormatOutput.Write : stdout ? FormatOutput.StandardOutput : FormatOutput.Report,
             parseResult.GetValue(dialectOption),
             parseResult.GetValue(excludeOption) ?? [],
             stdinFileName,
             format == FormatJson);
         var result = new FormatRunner(environment).Run(request, cancellationToken);
+
+        if (stdout)
+        {
+            TextReportWriter.WriteErrors(environment.Error, result);
+            if (!result.HasErrors && (result.Files is [{ Content: { } content }]))
+            {
+                environment.WriteStandardOutput(content);
+            }
+
+            return FormatRunner.GetExitCode(result);
+        }
 
         switch (format)
         {
@@ -207,18 +226,24 @@ internal sealed class CliApplication
         return FormatRunner.GetExitCode(result);
     }
 
-    private static List<string> ValidateFormat(string command, string[] paths, string format, string? stdinFileName, bool dryRun, bool write)
+    private static List<string> ValidateFormat(string command, string[] paths, string format, bool formatSpecified, string? stdinFileName, bool dryRun, bool write, bool stdout)
     {
         var errors = new List<string>();
         var isFormat = command == CommandNames.Format;
-        if (isFormat && (dryRun == write))
+        var modes = (dryRun ? 1 : 0) + (write ? 1 : 0) + (stdout ? 1 : 0);
+        if (isFormat && (modes != 1))
         {
-            errors.Add("Specify either --dry-run or --write.");
+            errors.Add("Specify one of --dry-run, --write or --stdout.");
         }
 
         if ((format == FormatDiff) && !(isFormat && dryRun))
         {
             errors.Add("--format diff is only available with format --dry-run.");
+        }
+
+        if (stdout && formatSpecified)
+        {
+            errors.Add("--format cannot be used with --stdout.");
         }
 
         foreach (var path in paths.Where(static x => (x.Length > 1) && x.StartsWith('-')))
@@ -244,9 +269,17 @@ internal sealed class CliApplication
                 errors.Add("--write cannot be used with stdin.");
             }
         }
-        else if (stdinFileName is not null)
+        else
         {
-            errors.Add("--stdin-filename requires '-' as the path.");
+            if (stdinFileName is not null)
+            {
+                errors.Add("--stdin-filename requires '-' as the path.");
+            }
+
+            if (stdout)
+            {
+                errors.Add("--stdout requires '-' as the path.");
+            }
         }
 
         return errors;

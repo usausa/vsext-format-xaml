@@ -28,13 +28,19 @@ internal sealed class FormatRunner
             {
                 var fullPath = Path.GetFullPath(request.StdinFileName, environment.CurrentDirectory);
                 var configuration = OptionsResolver.Resolve(fullPath, overrides);
+                var output = request.Output == FormatOutput.StandardOutput ? FormatOutput.StandardOutput : FormatOutput.Report;
                 if (configuration.IsExcluded)
                 {
                     diagnostics.Add(CreateExcluded(fullPath, configuration));
+                    if (output == FormatOutput.StandardOutput)
+                    {
+                        var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
+                        files.Add(new FileResult(path, null, FileStatus.Unchanged, null, [], []) { Content = environment.ReadStandardInput() });
+                    }
                 }
                 else
                 {
-                    files.Add(Process(fullPath, environment.ReadStandardInput(), configuration, false, request.IncludeTextHash, cancellationToken));
+                    files.Add(Process(fullPath, environment.ReadStandardInput(), configuration, output, request.IncludeTextHash, cancellationToken));
                 }
             }
             else
@@ -59,7 +65,7 @@ internal sealed class FormatRunner
                         continue;
                     }
 
-                    files.Add(ProcessFile(path, configuration, request.Write, request.IncludeTextHash, cancellationToken));
+                    files.Add(ProcessFile(path, configuration, request.Output, request.IncludeTextHash, cancellationToken));
                 }
             }
 
@@ -103,7 +109,7 @@ internal sealed class FormatRunner
         };
     }
 
-    private FileResult ProcessFile(string fullPath, ResolvedConfiguration configuration, bool write, bool includeTextHash, CancellationToken cancellationToken)
+    private FileResult ProcessFile(string fullPath, ResolvedConfiguration configuration, FormatOutput output, bool includeTextHash, CancellationToken cancellationToken)
     {
         byte[] bytes;
         try
@@ -116,10 +122,10 @@ internal sealed class FormatRunner
             return CreateError(fullPath, null, null, [diagnostic]);
         }
 
-        return Process(fullPath, bytes, configuration, write, includeTextHash, cancellationToken);
+        return Process(fullPath, bytes, configuration, output, includeTextHash, cancellationToken);
     }
 
-    private FileResult Process(string fullPath, byte[] bytes, ResolvedConfiguration configuration, bool write, bool includeTextHash, CancellationToken cancellationToken)
+    private FileResult Process(string fullPath, byte[] bytes, ResolvedConfiguration configuration, FormatOutput output, bool includeTextHash, CancellationToken cancellationToken)
     {
         var document = SourceDocument.Decode(bytes, out var encodingDiagnostic);
         if (encodingDiagnostic is not null)
@@ -143,15 +149,21 @@ internal sealed class FormatRunner
         var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
         if (result.Edits.Count == 0)
         {
-            return new FileResult(path, options.Dialect, FileStatus.Unchanged, hash, [], []);
+            var unchanged = new FileResult(path, options.Dialect, FileStatus.Unchanged, hash, [], []);
+            return output == FormatOutput.StandardOutput ? unchanged with { Content = bytes } : unchanged;
         }
 
-        if (!write)
+        if (output == FormatOutput.Report)
         {
             return new FileResult(path, options.Dialect, FileStatus.NeedsFormatting, hash, [], result.Edits) { Source = document.Text, SourceHasUtf8Bom = document.HasUtf8Bom };
         }
 
         var content = document.Encode(TextEdits.Apply(document.Text, result.Edits));
+        if (output == FormatOutput.StandardOutput)
+        {
+            return new FileResult(path, options.Dialect, FileStatus.Formatted, hash, [], result.Edits) { Content = content };
+        }
+
         var writeDiagnostic = SafeFileWriter.Write(fullPath, document.Bytes, content);
         return writeDiagnostic is null
             ? new FileResult(path, options.Dialect, FileStatus.Formatted, hash, [], result.Edits)

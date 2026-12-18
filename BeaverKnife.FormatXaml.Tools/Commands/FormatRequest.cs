@@ -3,7 +3,7 @@ namespace BeaverKnife.FormatXaml.Tools.Commands;
 internal sealed record FormatRequest(
     string Command,
     IReadOnlyList<string> Paths,
-    bool Write,
+    FormatOutput Output,
     string? Dialect,
     IReadOnlyList<string> Excludes,
     string? StdinFileName,

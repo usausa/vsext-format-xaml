@@ -10,9 +10,11 @@ internal static class CliRunner
         await using var outputScope = output.ConfigureAwait(true);
         var error = new StringWriter();
         await using var errorScope = error.ConfigureAwait(true);
-        var environment = new CliEnvironment(output, error, currentDirectory, () => stdin ?? []);
+        var content = new MemoryStream();
+        await using var contentScope = content.ConfigureAwait(true);
+        var environment = new CliEnvironment(output, error, currentDirectory, () => stdin ?? [], x => content.Write(x.Span));
         var exitCode = await new CliApplication(environment).RunAsync(args, cancellationToken).ConfigureAwait(true);
-        return new CliOutput(exitCode, output.ToString(), error.ToString());
+        return new CliOutput(exitCode, output.ToString(), error.ToString(), content.ToArray());
     }
 
     public static Task<CliOutput> RunAsync(string currentDirectory, params string[] args) =>

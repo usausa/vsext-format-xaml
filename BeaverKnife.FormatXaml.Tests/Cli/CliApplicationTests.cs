@@ -209,6 +209,104 @@ public sealed class CliApplicationTests
     }
 
     [Fact]
+    public async Task StdoutWritesFormattedText()
+    {
+        using var temp = new TempDirectory();
+
+        var result = await CliRunner.RunAsync(temp.Path, Encoding.UTF8.GetBytes(Unformatted), TestContext.Current.CancellationToken, "format", "-", "--stdin-filename", "Views/MainPage.xaml", "--stdout");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(Encoding.UTF8.GetBytes(Formatted), result.Content.ToArray());
+        Assert.Empty(result.Output);
+        Assert.Empty(result.Error);
+        Assert.False(File.Exists(temp.Combine("Views/MainPage.xaml")));
+    }
+
+    [Fact]
+    public async Task StdoutWritesUnchangedText()
+    {
+        using var temp = new TempDirectory();
+        var input = Encoding.UTF8.GetBytes(Formatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, input, TestContext.Current.CancellationToken, "format", "-", "--stdin-filename", "MainPage.xaml", "--stdout");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(input, result.Content.ToArray());
+        Assert.Empty(result.Error);
+    }
+
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-16")]
+    [InlineData("utf-16BE")]
+    public async Task StdoutPreservesEncoding(string name)
+    {
+        using var temp = new TempDirectory();
+        var encoding = Encoding.GetEncoding(name);
+        byte[] input = [.. encoding.GetPreamble(), .. encoding.GetBytes(Unformatted)];
+        byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(Formatted)];
+
+        var result = await CliRunner.RunAsync(temp.Path, input, TestContext.Current.CancellationToken, "format", "-", "--stdin-filename", "MainPage.xaml", "--stdout");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Content.ToArray());
+    }
+
+    [Fact]
+    public async Task StdoutWritesInputOfExcludedFile()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "exclude": [ "Generated" ] }""");
+        var input = Encoding.UTF8.GetBytes(Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, input, TestContext.Current.CancellationToken, "format", "-", "--stdin-filename", "Generated/Page.xaml", "--stdout");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(input, result.Content.ToArray());
+        Assert.Contains("warning XAMLFORMAT401: The file is excluded by .format-xaml.json.", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StdoutWritesNothingOnError()
+    {
+        using var temp = new TempDirectory();
+
+        var result = await CliRunner.RunAsync(temp.Path, Encoding.UTF8.GetBytes(Invalid), TestContext.Current.CancellationToken, "format", "-", "--stdin-filename", "MainPage.xaml", "--stdout");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.True(result.Content.IsEmpty);
+        Assert.Empty(result.Output);
+        Assert.Contains("MainPage.xaml(", result.Error, StringComparison.Ordinal);
+        Assert.Contains("XAMLFORMAT100", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StdoutWritesNothingOnConfigurationError()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "indentSize": "zero" }""");
+
+        var result = await CliRunner.RunAsync(temp.Path, Encoding.UTF8.GetBytes(Unformatted), TestContext.Current.CancellationToken, "format", "-", "--stdin-filename", "MainPage.xaml", "--stdout");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.True(result.Content.IsEmpty);
+        Assert.Contains("XAMLFORMAT200", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StdoutWritesNothingWhenCanceled()
+    {
+        using var temp = new TempDirectory();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var result = await CliRunner.RunAsync(temp.Path, Encoding.UTF8.GetBytes(Unformatted), cancellation.Token, "format", "-", "--stdin-filename", "MainPage.xaml", "--stdout");
+
+        Assert.Equal(130, result.ExitCode);
+        Assert.True(result.Content.IsEmpty);
+    }
+
+    [Fact]
     public async Task DialectOptionOverridesConfiguration()
     {
         using var temp = new TempDirectory();
@@ -255,6 +353,11 @@ public sealed class CliApplicationTests
     [InlineData("check - MainPage.xaml --stdin-filename MainPage.xaml")]
     [InlineData("format - --write --stdin-filename MainPage.xaml")]
     [InlineData("check MainPage.xaml --stdin-filename MainPage.xaml")]
+    [InlineData("format --stdout")]
+    [InlineData("format - --stdout")]
+    [InlineData("format - --stdout --dry-run --stdin-filename MainPage.xaml")]
+    [InlineData("format - --stdout --format text --stdin-filename MainPage.xaml")]
+    [InlineData("check - --stdout --stdin-filename MainPage.xaml")]
     [InlineData("check --format xml")]
     [InlineData("check --dialect wpf")]
     [InlineData("unknown")]

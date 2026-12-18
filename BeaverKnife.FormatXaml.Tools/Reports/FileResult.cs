@@ -15,4 +15,6 @@ internal sealed record FileResult(
     public string? Source { get; init; }
 
     public bool SourceHasUtf8Bom { get; init; }
+
+    public ReadOnlyMemory<byte>? Content { get; init; }
 }
