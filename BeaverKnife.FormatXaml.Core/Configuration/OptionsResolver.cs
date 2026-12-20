@@ -117,7 +117,7 @@ public static class OptionsResolver
 
         var options = CreateOptions(values, lists, diagnostics);
         var resolved = ConfigurationKeys.All.Append(ConfigurationKeys.Exclude).Select(x => values[x]).ToList();
-        return new ResolvedConfiguration(diagnostics.Count == 0 ? options : null, resolved, diagnostics)
+        return new ResolvedConfiguration(diagnostics.Count == 0 ? options : null, resolved, OrderByLine(diagnostics))
         {
             ConfigurationPath = configurationPath,
             Exclude = exclude.Select(static x => x.Pattern).ToList(),
@@ -418,6 +418,9 @@ public static class OptionsResolver
         var relativePath = Path.GetRelativePath(Path.GetDirectoryName(configurationPath)!, filePath);
         return exclude.Any(x => x.IsMatch(relativePath));
     }
+
+    private static List<Diagnostic> OrderByLine(List<Diagnostic> diagnostics) =>
+        diagnostics.Count > 1 ? diagnostics.OrderBy(static x => x.Location?.Line ?? 0).ToList() : diagnostics;
 
     private static T ParseName<T>(ResolvedValue value, IEnumerable<(string Name, T Value)> table, T fallback, List<Diagnostic> diagnostics)
     {

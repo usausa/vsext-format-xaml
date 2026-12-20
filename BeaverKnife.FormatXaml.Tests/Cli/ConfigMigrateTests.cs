@@ -3,6 +3,7 @@ namespace BeaverKnife.FormatXaml.Core.Cli;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
+using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Options;
 using BeaverKnife.FormatXaml.Core.Schemas;
 
@@ -313,6 +314,22 @@ public sealed class ConfigMigrateTests
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains($"{SettingsFileName}(4): error XAMLFORMAT200: Invalid value for 'IndentSize'.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DiagnosticsAreOrderedByLine()
+    {
+        using var temp = new TempDirectory();
+        var groups = String.Join(", ", Enumerable.Range(0, 1025).Select(static x => $"\"a{x}\""));
+        temp.Write(SettingsFileName, $"{{\n  \"AttributeOrderingRuleGroups\": [ {groups} ],\n  \"IndentSize\": \"4\"\n}}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(2, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var diagnostics = document.RootElement.GetProperty("diagnostics").EnumerateArray().ToList();
+        Assert.Equal([DiagnosticCodes.LimitExceeded, DiagnosticCodes.InvalidConfiguration], diagnostics.Select(static x => x.GetProperty("code").GetString()));
+        Assert.Equal([2, 3], diagnostics.Select(static x => x.GetProperty("location").GetProperty("line").GetInt32()));
     }
 
     [Fact]

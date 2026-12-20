@@ -164,7 +164,7 @@ internal static class XamlStylerMigrator
 
         if (diagnostics.Count > 0)
         {
-            return new MigrationResult(context.Items, null, diagnostics);
+            return new MigrationResult(context.Items, null, diagnostics.OrderBy(static x => x.Location?.Line ?? 0).ToList());
         }
 
         var configuration = ConfigurationKeys.All

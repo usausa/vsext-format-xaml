@@ -399,6 +399,18 @@ public sealed class OptionsResolverTests
         Assert.Equal(new DiagnosticLocation(config, line, null), diagnostic.Location);
     }
 
+    [Fact]
+    public void DiagnosticsAreOrderedByLine()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, "{\n  \"wrapLongElements\": true,\n  \"indentStyle\": \"tabs\",\n  \"wrap\": \"none\",\n  \"indentSize\": 0\n}\n");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        Assert.Equal([2, 3, 4, 5], result.Diagnostics.Select(static x => x.Location?.Line));
+    }
+
     [Theory]
     [InlineData("Generated/Page.xaml", true)]
     [InlineData("Views/Generated/Page.xaml", true)]
