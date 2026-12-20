@@ -1,6 +1,6 @@
 # BeaverKnife.FormatXaml
 
-[![Visual Studio Marketplace](https://img.shields.io/visual-studio-marketplace/v/machi_pon.BeaverKnife.FormatXaml.svg)](https://marketplace.visualstudio.com/items?itemName=machi_pon.BeaverKnife.FormatXaml)
+[![Visual Studio Marketplace](https://badgen.net/vs-marketplace/v/usausa.BeaverKnifeFormatXaml)](https://marketplace.visualstudio.com/items?itemName=usausa.BeaverKnifeFormatXaml)
 [![NuGet](https://img.shields.io/nuget/v/BeaverKnife.FormatXaml.Tool.svg)](https://www.nuget.org/packages/BeaverKnife.FormatXaml.Tool)
 
 ## What is this?
@@ -120,9 +120,9 @@ Comments and trailing commas are allowed.
   "maxBlankLines": 1,
   "wrapMode": "attributes",
   "maxAttributesOnOneLine": 2,
-  "maxAttributesPerLine": 1,
+  "maxAttributesPerLine": null,
   "firstAttributeOnSameLine": true,
-  "fillFirstLine": false,
+  "fillFirstLine": true,
   "attributeIndent": "align",
   "maxLineLength": 120,
   "wrapLongElements": false,
@@ -131,6 +131,7 @@ Comments and trailing commas are allowed.
   "rootElementWrap": "always",
   "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
   "separateAttributeGroups": true,
+  "separateCatchAllAttributes": true,
   "sortAttributes": false,
   "sortAttributesByName": false,
   "firstLineAttributes": [ "x:Key", "x:Name" ],
@@ -156,17 +157,18 @@ Comments and trailing commas are allowed.
 | `maxBlankLines` | `1` | Maximum number of consecutive blank lines between tags (`null` for unlimited) |
 | `wrapMode` | `attributes` | `none`: put attributes on one line, `attributes`: wrap by the number of attributes |
 | `maxAttributesOnOneLine` | `2` | Wrap when the number of attributes exceeds this value |
-| `maxAttributesPerLine` | `1` | Attributes per line after wrapping (`null` for unlimited) |
+| `maxAttributesPerLine` | `null` | Attributes per line after wrapping (`null` for unlimited) |
 | `firstAttributeOnSameLine` | `true` | Keep the first attribute on the element line |
-| `fillFirstLine` | `false` | Continue the first attribute line by the same rules as the following lines |
+| `fillFirstLine` | `true` | Continue the first attribute line by the same rules as the following lines |
 | `attributeIndent` | `align` | `align`: align with the first attribute, `indent`: one indent from the element line |
-| `maxLineLength` | `null` | Start a new line when a continuation line exceeds this length. Does not wrap elements by itself |
+| `maxLineLength` | `null` | Start a new line in wrapped elements when a line exceeds this length. Does not wrap elements by itself |
 | `wrapLongElements` | `false` | Also wrap elements that exceed `maxLineLength` on one line. Requires `maxLineLength` |
 | `separateMarkupExtensions` | `false` | Put attributes whose values are markup extensions (start with `{`, except `{}`) on their own lines in wrapped elements |
 | `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
 | `rootElementWrap` | `default` | `default`: wrap the root element like other elements, `always`: always wrap it, `never`: put its attributes on one line. Takes precedence over `wrapMode` and `noWrapElements` |
 | `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins |
-| `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
+| `separateAttributeGroups` | `true` | Start a new line when the attribute group changes |
+| `separateCatchAllAttributes` | `true` | Put attributes matched by `*`, `*:*` or `prefix:*`, or by no pattern, on their own lines in wrapped elements |
 | `sortAttributes` | `false` | Sort attributes in the order of `attributeGroups`, then the order of patterns in the group. Requires `attributeGroups` |
 | `sortAttributesByName` | `false` | Sort attributes matched by the same pattern by name. `false` keeps the written order |
 | `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |

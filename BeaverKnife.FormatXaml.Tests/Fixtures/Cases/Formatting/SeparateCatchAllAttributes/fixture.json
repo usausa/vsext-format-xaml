@@ -1,0 +1,15 @@
+{
+  "options": {
+    "maxAttributesPerLine": 2,
+    "attributeGroups": [
+      "xmlns, xmlns:*",
+      "x:Class",
+      "x:Key, x:Name",
+      "Grid.*",
+      "Margin, Padding",
+      "FontSize, FontAttributes",
+      "*",
+      "*:*"
+    ]
+  }
+}

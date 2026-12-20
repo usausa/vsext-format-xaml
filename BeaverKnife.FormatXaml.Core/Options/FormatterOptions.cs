@@ -32,11 +32,11 @@ public sealed record FormatterOptions
 
     public int MaxAttributesOnOneLine { get; init; } = 2;
 
-    public int? MaxAttributesPerLine { get; init; } = 1;
+    public int? MaxAttributesPerLine { get; init; }
 
     public bool FirstAttributeOnSameLine { get; init; } = true;
 
-    public bool FillFirstLine { get; init; }
+    public bool FillFirstLine { get; init; } = true;
 
     public IReadOnlyList<string> FirstLineAttributes { get; init; } = [];
 
@@ -48,7 +48,9 @@ public sealed record FormatterOptions
 
     public bool SeparateMarkupExtensions { get; init; }
 
-    public bool SeparateAttributeGroups { get; init; }
+    public bool SeparateAttributeGroups { get; init; } = true;
+
+    public bool SeparateCatchAllAttributes { get; init; } = true;
 
     public IReadOnlyList<string> AttributeGroups { get; init; } = [];
 

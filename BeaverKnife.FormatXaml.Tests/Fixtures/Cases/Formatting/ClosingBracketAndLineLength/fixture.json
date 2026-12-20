@@ -2,7 +2,9 @@
   "options": {
     "indentStyle": "tab",
     "maxAttributesPerLine": null,
+    "fillFirstLine": false,
     "maxLineLength": 60,
+    "separateCatchAllAttributes": false,
     "closingBracketOnNewLine": true,
     "spaceBeforeClosingSlash": false
   }

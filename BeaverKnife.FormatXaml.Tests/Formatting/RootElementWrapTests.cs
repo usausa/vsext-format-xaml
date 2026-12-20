@@ -11,7 +11,7 @@ public sealed class RootElementWrapTests
     private static readonly Dictionary<string, FormatterOptions> AlwaysVariants = new(StringComparer.Ordinal)
     {
         ["nextLine"] = Always with { FirstAttributeOnSameLine = false },
-        ["unlimited"] = Always with { MaxAttributesPerLine = null },
+        ["unlimited"] = PackingOptions.Default with { RootElementWrap = RootElementWrap.Always, MaxAttributesPerLine = null },
         ["closingBracket"] = Always with { ClosingBracketOnNewLine = true },
         ["firstLine"] = Always with { FirstLineAttributes = ["C"] },
         ["wrapModeNone"] = Always with { WrapMode = WrapMode.None },

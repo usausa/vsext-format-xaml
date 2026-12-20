@@ -52,6 +52,8 @@ public static class ConfigurationKeys
 
     public const string SeparateAttributeGroups = "separateAttributeGroups";
 
+    public const string SeparateCatchAllAttributes = "separateCatchAllAttributes";
+
     public const string SortAttributes = "sortAttributes";
 
     public const string SortAttributesByName = "sortAttributesByName";
@@ -93,6 +95,7 @@ public static class ConfigurationKeys
         RootElementWrap,
         AttributeGroups,
         SeparateAttributeGroups,
+        SeparateCatchAllAttributes,
         SortAttributes,
         SortAttributesByName,
         FirstLineAttributes,

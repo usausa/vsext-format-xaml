@@ -52,7 +52,7 @@ public sealed class AttributeGroupMatcher
 
             for (var priority = 0; priority < patterns.Count; priority++)
             {
-                matcher.Add(patterns[priority], new AttributeRank(group, priority), matcher.wildcards.Count + matcher.exact.Count);
+                matcher.Add(patterns[priority], group, priority, matcher.wildcards.Count + matcher.exact.Count);
             }
         }
 
@@ -176,17 +176,17 @@ public sealed class AttributeGroupMatcher
         return p == pattern.Length;
     }
 
-    private void Add(string pattern, AttributeRank rank, int order)
+    private void Add(string pattern, int group, int priority, int order)
     {
         var score = GetScore(pattern);
         if (score == ExactScore)
         {
-            exact.TryAdd(pattern, rank);
+            exact.TryAdd(pattern, new AttributeRank(group, priority, false));
             return;
         }
 
         var (prefix, local) = Split(pattern);
-        wildcards.Add(new WildcardRule(prefix, local, rank, score, order));
+        wildcards.Add(new WildcardRule(prefix, local, new AttributeRank(group, priority, !local.AsSpan().ContainsAnyExcept('*')), score, order));
     }
 
     private AttributeRank Match(string name)
@@ -209,7 +209,7 @@ public sealed class AttributeGroupMatcher
             return rule.Rank;
         }
 
-        return new AttributeRank(GroupCount, 0);
+        return new AttributeRank(GroupCount, 0, true);
     }
 
     private sealed record WildcardRule(string? Prefix, string Local, AttributeRank Rank, int Score, int Order);

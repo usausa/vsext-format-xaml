@@ -4,7 +4,7 @@ using BeaverKnife.FormatXaml.Core.Options;
 
 public sealed class AttributeLayoutTests
 {
-    private static readonly FormatterOptions IndentOptions = FormatterOptions.Default with
+    private static readonly FormatterOptions IndentOptions = PackingOptions.Default with
     {
         AttributeIndent = AttributeIndent.Indent,
         MaxAttributesOnOneLine = 1,
@@ -17,7 +17,7 @@ public sealed class AttributeLayoutTests
         AttributeGroups = ["x:Name, Name", "Grid.*", "Margin, Padding", "*", "*:*"]
     };
 
-    private static readonly FormatterOptions MarkupExtensionOptions = FormatterOptions.Default with
+    private static readonly FormatterOptions MarkupExtensionOptions = PackingOptions.Default with
     {
         MaxAttributesOnOneLine = 1,
         MaxAttributesPerLine = 4,
@@ -25,14 +25,14 @@ public sealed class AttributeLayoutTests
         SeparateMarkupExtensions = true
     };
 
-    private static readonly FormatterOptions LongElementOptions = FormatterOptions.Default with
+    private static readonly FormatterOptions LongElementOptions = PackingOptions.Default with
     {
         MaxAttributesOnOneLine = 4,
         MaxLineLength = 18,
         WrapLongElements = true
     };
 
-    private static readonly FormatterOptions FirstLineOptions = FormatterOptions.Default with
+    private static readonly FormatterOptions FirstLineOptions = PackingOptions.Default with
     {
         FirstLineAttributes = ["Key", "Name", "Grid.*"]
     };
@@ -97,6 +97,39 @@ public sealed class AttributeLayoutTests
         Assert.Equal(
             "<Grid A=\"1\"\n    Margin=\"1\" B=\"2\" Padding=\"3\" />",
             Format("<Grid A=\"1\" Margin=\"1\" B=\"2\" Padding=\"3\" />", GroupOptions with { SeparateAttributeGroups = false }));
+    }
+
+    [Theory]
+    [InlineData(true, "<Grid xmlns:x=\"x\"\n      x:Name=\"a\"\n      x:Uid=\"u\"\n      Grid.Row=\"1\" Grid.Column=\"2\"\n      Margin=\"4\" Padding=\"8\"\n      Text=\"t\"\n      Command=\"c\" />")]
+    [InlineData(false, "<Grid xmlns:x=\"x\"\n      x:Name=\"a\" x:Uid=\"u\"\n      Grid.Row=\"1\" Grid.Column=\"2\"\n      Margin=\"4\" Padding=\"8\"\n      Text=\"t\" Command=\"c\" />")]
+    public void CatchAllAttributesAreSeparated(bool separate, string expected)
+    {
+        var options = FormatterOptions.Default with
+        {
+            MaxAttributesOnOneLine = 1,
+            SeparateCatchAllAttributes = separate,
+            AttributeGroups = ["xmlns:*", "x:*", "Grid.*", "Margin, Padding", "*"]
+        };
+
+        Assert.Equal(expected, Format("<Grid xmlns:x=\"x\" x:Name=\"a\" x:Uid=\"u\" Grid.Row=\"1\" Grid.Column=\"2\" Margin=\"4\" Padding=\"8\" Text=\"t\" Command=\"c\" />", options));
+    }
+
+    [Theory]
+    [InlineData(null, "<Grid A=\"1\" B=\"2\" C=\"3\"\n      D=\"4\"\n      E=\"5\" />")]
+    [InlineData(2, "<Grid A=\"1\" B=\"2\"\n      C=\"3\"\n      D=\"4\"\n      E=\"5\" />")]
+    public void UnmatchedAttributesAreSeparated(int? perLine, string expected)
+    {
+        var options = FormatterOptions.Default with { MaxAttributesOnOneLine = 1, MaxAttributesPerLine = perLine, AttributeGroups = ["A, B, C"] };
+
+        Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" E=\"5\" />", options));
+    }
+
+    [Fact]
+    public void AttributesArePackedWithoutCatchAllSeparation()
+    {
+        var options = FormatterOptions.Default with { MaxAttributesPerLine = 2, SeparateCatchAllAttributes = false };
+
+        Assert.Equal("<Grid A=\"1\" B=\"2\"\n      C=\"3\" />", Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", options));
     }
 
     [Theory]
@@ -245,7 +278,7 @@ public sealed class AttributeLayoutTests
     [InlineData(null, 17, "<Grid A=\"1\" B=\"2\"\n      C=\"3\" D=\"4\" />")]
     public void FillFirstLine(int? perLine, int? maxLineLength, string expected)
     {
-        var options = FormatterOptions.Default with { MaxAttributesOnOneLine = 1, MaxAttributesPerLine = perLine, MaxLineLength = maxLineLength, FillFirstLine = true };
+        var options = PackingOptions.Default with { MaxAttributesOnOneLine = 1, MaxAttributesPerLine = perLine, MaxLineLength = maxLineLength, FillFirstLine = true };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
     }
@@ -261,7 +294,7 @@ public sealed class AttributeLayoutTests
     [Fact]
     public void FillFirstLineRequiresFirstAttributeOnSameLine()
     {
-        var options = FormatterOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = false };
+        var options = PackingOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = false };
 
         Assert.Equal(Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", options), Format("<Grid A=\"1\" B=\"2\" C=\"3\" />", options with { FillFirstLine = true }));
     }
@@ -358,7 +391,6 @@ public sealed class AttributeLayoutTests
         Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { TabWidth = 0 }, token));
         Assert.Throws<ArgumentException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { NoWrapElements = [string.Empty] }, token));
         Assert.Throws<ArgumentException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { NoWrapElements = ["a:b:c"] }, token));
-        Assert.Throws<ArgumentException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { SeparateAttributeGroups = true }, token));
         Assert.Throws<ArgumentException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { AttributeGroups = ["a b"] }, token));
         Assert.Throws<ArgumentException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { WrapLongElements = true }, token));
         Assert.Throws<ArgumentException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default with { FirstLineAttributes = ["a, b"] }, token));

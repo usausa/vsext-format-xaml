@@ -3,6 +3,7 @@
     "maxAttributesOnOneLine": 1,
     "maxAttributesPerLine": 4,
     "fillFirstLine": true,
-    "separateMarkupExtensions": true
+    "separateMarkupExtensions": true,
+    "separateCatchAllAttributes": false
   }
 }

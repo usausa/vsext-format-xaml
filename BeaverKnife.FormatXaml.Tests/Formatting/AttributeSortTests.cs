@@ -71,7 +71,8 @@ public sealed class AttributeSortTests
             MaxAttributesOnOneLine = 1,
             MaxAttributesPerLine = 4,
             FillFirstLine = true,
-            SeparateAttributeGroups = true
+            SeparateAttributeGroups = true,
+            SeparateCatchAllAttributes = false
         };
 
         Assert.Equal(

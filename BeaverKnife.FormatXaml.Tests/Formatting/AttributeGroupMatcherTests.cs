@@ -88,17 +88,31 @@ public sealed class AttributeGroupMatcherTests
     }
 
     [Theory]
-    [InlineData("Grid.Row", 1, 0)]
-    [InlineData("Grid.RowSpan", 1, 1)]
-    [InlineData("Grid.Column", 1, 2)]
-    [InlineData("Margin", 2, 1)]
-    [InlineData("Text", 3, 0)]
-    [InlineData("x:Uid", 4, 0)]
-    public void RankHasPatternPosition(string name, int group, int priority)
+    [InlineData("Grid.Row", 1, 0, false)]
+    [InlineData("Grid.RowSpan", 1, 1, false)]
+    [InlineData("Grid.Column", 1, 2, false)]
+    [InlineData("Margin", 2, 1, false)]
+    [InlineData("Text", 3, 0, true)]
+    [InlineData("x:Uid", 4, 0, true)]
+    public void RankHasPatternPosition(string name, int group, int priority, bool catchAll)
     {
         var matcher = AttributeGroupMatcher.Create(["x:Name", "Grid.Row, Grid.RowSpan, Grid.Column", "Padding, Marg?n", "*"]);
 
-        Assert.Equal(new AttributeRank(group, priority), matcher.GetRank(name));
+        Assert.Equal(new AttributeRank(group, priority, catchAll), matcher.GetRank(name));
+    }
+
+    [Theory]
+    [InlineData("Margin", false)]
+    [InlineData("Grid.Row", false)]
+    [InlineData("s:ValidationProperty.Key", false)]
+    [InlineData("cm:Shadow.Color", true)]
+    [InlineData("Text", true)]
+    [InlineData("x:Name", true)]
+    public void CatchAllPatternsAreMarked(string name, bool catchAll)
+    {
+        var matcher = AttributeGroupMatcher.Create(["Margin", "Grid.*", "s:ValidationProperty.*", "cm:*", "*", "*:*"]);
+
+        Assert.Equal(catchAll, matcher.GetRank(name).CatchAll);
     }
 
     [Theory]

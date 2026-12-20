@@ -212,7 +212,7 @@ internal static class XamlStylerMigrator
         }
 
         var perLine = (int)context[MaxAttributesPerLine].Value!;
-        context.Add(MaxAttributesPerLine, MigrationStatus.Converted, null, (ConfigurationKeys.MaxAttributesPerLine, perLine < 1 ? null : perLine));
+        context.Add(MaxAttributesPerLine, MigrationStatus.Converted, null, (ConfigurationKeys.MaxAttributesPerLine, perLine < 1 ? null : perLine), (ConfigurationKeys.SeparateCatchAllAttributes, false));
 
         var names = SplitList((string)context[NewlineExemptionElements].Value!);
         var valid = names.Where(XamlNames.IsValidElementName).Distinct(StringComparer.Ordinal).Take(XamlNames.MaxElementNames).ToList();
@@ -289,7 +289,7 @@ internal static class XamlStylerMigrator
             messages.Count == 0 ? null : String.Join(" ", messages),
             (ConfigurationKeys.AttributeGroups, groups.Groups));
 
-        AddRequiringGroups(context, SeparateByGroups, ConfigurationKeys.SeparateAttributeGroups, hasGroups);
+        context.Add(SeparateByGroups, MigrationStatus.Converted, null, (ConfigurationKeys.SeparateAttributeGroups, (bool)context[SeparateByGroups].Value!));
         AddRequiringGroups(context, EnableAttributeReordering, ConfigurationKeys.SortAttributes, hasGroups);
         context.Add(OrderAttributesByName, MigrationStatus.Converted, null, (ConfigurationKeys.SortAttributesByName, (bool)context[OrderAttributesByName].Value!));
     }

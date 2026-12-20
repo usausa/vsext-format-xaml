@@ -1,6 +1,7 @@
 {
   "options": {
     "firstAttributeOnSameLine": false,
-    "maxAttributesPerLine": 2
+    "maxAttributesPerLine": 2,
+    "separateCatchAllAttributes": false
   }
 }

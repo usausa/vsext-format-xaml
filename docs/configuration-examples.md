@@ -23,14 +23,17 @@ Attribute values, line breaks in attribute values, text, comments and `xml:space
   "maxBlankLines": 1,
   "wrapMode": "attributes",
   "maxAttributesOnOneLine": 2,
-  "maxAttributesPerLine": 1,
+  "maxAttributesPerLine": null,
   "firstAttributeOnSameLine": true,
+  "fillFirstLine": true,
   "attributeIndent": "align",
+  "separateAttributeGroups": true,
+  "separateCatchAllAttributes": true,
   "collapseEmptyElements": "empty"
 }
 ```
 
-Elements with more than 2 attributes are wrapped one attribute per line and aligned with the first attribute.
+Elements with more than 2 attributes are wrapped and aligned with the first attribute. Without `attributeGroups`, each attribute is put on its own line.
 
 ```xml
 <StackPanel>
@@ -151,20 +154,14 @@ Elements are not broken into lines in these elements and their descendants, beca
 
 ## maxAttributesPerLine
 
-`2` puts up to 2 attributes on each line after wrapping.
+`2` with `"separateCatchAllAttributes": false` puts up to 2 attributes on each line after wrapping.
 
 ```xml
-<Button Name="Save"
-        Grid.Row="1" Margin="4"
-        Content="Save" />
+<Button Name="Save" Grid.Row="1"
+        Margin="4" Content="Save" />
 ```
 
-`null` puts the remaining attributes on one line.
-
-```xml
-<Button Name="Save"
-        Grid.Row="1" Margin="4" Content="Save" />
-```
+`null` does not limit the number. With `"separateCatchAllAttributes": true`, the limit applies only to attributes that share lines by `attributeGroups`.
 
 ## firstAttributeOnSameLine
 
@@ -180,11 +177,12 @@ Elements are not broken into lines in these elements and their descendants, beca
 
 ## fillFirstLine
 
-`"maxAttributesPerLine": 2` with `"fillFirstLine": true` puts up to 2 attributes on the first line too.
+`false` puts only the first attribute on the element line. `"maxAttributesPerLine": 2` with `"fillFirstLine": false` and `"separateCatchAllAttributes": false`:
 
 ```xml
-<Button Name="Save" Grid.Row="1"
-        Margin="4" Content="Save" />
+<Button Name="Save"
+        Grid.Row="1" Margin="4"
+        Content="Save" />
 ```
 
 ## attributeIndent
@@ -200,12 +198,11 @@ Elements are not broken into lines in these elements and their descendants, beca
 
 ## maxLineLength
 
-`"maxAttributesPerLine": null` with `"maxLineLength": 40` starts a new line when a continuation line exceeds 40 characters.
+`"separateCatchAllAttributes": false` with `"maxLineLength": 40` starts a new line when a line exceeds 40 characters.
 
 ```xml
-<Button Name="Save"
-        Grid.Row="1" Margin="4"
-        Content="Save" />
+<Button Name="Save" Grid.Row="1"
+        Margin="4" Content="Save" />
 ```
 
 ## wrapLongElements
@@ -225,15 +222,14 @@ Elements are not broken into lines in these elements and their descendants, beca
 
 ## separateMarkupExtensions
 
-`true` puts attributes whose values are markup extensions on their own lines in wrapped elements. The first attribute stays on the element line when `firstAttributeOnSameLine` is `true`, and values that start with `{}` are not markup extensions. `"maxAttributesPerLine": null` with `"separateMarkupExtensions": true` formats the following input:
+`true` puts attributes whose values are markup extensions on their own lines in wrapped elements. The first attribute stays on the element line when `firstAttributeOnSameLine` is `true`, and values that start with `{}` are not markup extensions. `"separateCatchAllAttributes": false` with `"separateMarkupExtensions": true` formats the following input:
 
 ```xml
 <Button Name="Save" Grid.Row="1" Command="{Binding SaveCommand}" Margin="4" Content="Save" />
 ```
 
 ```xml
-<Button Name="Save"
-        Grid.Row="1"
+<Button Name="Save" Grid.Row="1"
         Command="{Binding SaveCommand}"
         Margin="4" Content="Save" />
 ```
@@ -266,23 +262,33 @@ Elements are not broken into lines in these elements and their descendants, beca
 
 ## attributeGroups / separateAttributeGroups
 
-With `"maxAttributesPerLine": null`, a new line is started when the group changes.
-
-```json
-{
-  "maxAttributesPerLine": null,
-  "attributeGroups": [ "Name", "Grid.*", "*" ],
-  "separateAttributeGroups": true
-}
-```
+`"attributeGroups": [ "Name", "Grid.Row, Margin", "*" ]` starts a new line when the group changes.
 
 ```xml
 <Button Name="Save"
-        Grid.Row="1"
-        Margin="4" Content="Save" />
+        Grid.Row="1" Margin="4"
+        Content="Save" />
+```
+
+`"separateAttributeGroups": false` puts attributes of different groups on the same line. `Content` stays on its own line by `separateCatchAllAttributes`.
+
+```xml
+<Button Name="Save" Grid.Row="1" Margin="4"
+        Content="Save" />
 ```
 
 Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attributes that match no pattern form the last group.
+
+## separateCatchAllAttributes
+
+`true` puts attributes matched by `*`, `*:*` or `prefix:*`, or by no pattern, on their own lines in wrapped elements. Attributes matched by other patterns, such as `Grid.*`, share lines with their group. Without `attributeGroups`, each attribute is put on its own line.
+
+`false` with `"attributeGroups": [ "Name", "*" ]`:
+
+```xml
+<Button Name="Save"
+        Grid.Row="1" Margin="4" Content="Save" />
+```
 
 ## sortAttributes / sortAttributesByName
 
@@ -309,7 +315,7 @@ Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attr
 
 ## firstLineAttributes
 
-`[ "Content" ]` moves `Content` to the front. In wrapped elements, matched attributes are put on the element line even when `firstAttributeOnSameLine` is `false`, and the other attributes start on the next line. With `"maxAttributesPerLine": null`:
+`[ "Content" ]` moves `Content` to the front. In wrapped elements, matched attributes are put on the element line even when `firstAttributeOnSameLine` is `false`, and the other attributes start on the next line. With `"separateCatchAllAttributes": false`:
 
 ```xml
 <Button Content="Save"

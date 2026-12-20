@@ -90,6 +90,7 @@ public static class OptionsResolver
         [ConfigurationKeys.RootElementWrap] = [JsonTokenType.String],
         [ConfigurationKeys.AttributeGroups] = [JsonTokenType.StartArray],
         [ConfigurationKeys.SeparateAttributeGroups] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.SeparateCatchAllAttributes] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SortAttributes] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SortAttributesByName] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.FirstLineAttributes] = [JsonTokenType.StartArray],
@@ -153,6 +154,7 @@ public static class OptionsResolver
             (ConfigurationKeys.RootElementWrap, GetName(RootElementWraps, options.RootElementWrap)),
             (ConfigurationKeys.AttributeGroups, EmptyList),
             (ConfigurationKeys.SeparateAttributeGroups, GetName(Booleans, options.SeparateAttributeGroups)),
+            (ConfigurationKeys.SeparateCatchAllAttributes, GetName(Booleans, options.SeparateCatchAllAttributes)),
             (ConfigurationKeys.SortAttributes, GetName(Booleans, options.SortAttributes)),
             (ConfigurationKeys.SortAttributesByName, GetName(Booleans, options.SortAttributesByName)),
             (ConfigurationKeys.FirstLineAttributes, EmptyList),
@@ -358,14 +360,7 @@ public static class OptionsResolver
             ? (int?)null
             : ParseNumber(commentPaddingValue, 0, 0, diagnostics);
 
-        var separateValue = values[ConfigurationKeys.SeparateAttributeGroups];
-        var separate = ParseName(separateValue, Booleans, defaults.SeparateAttributeGroups, diagnostics);
         var groups = lists.GetValueOrDefault(ConfigurationKeys.AttributeGroups) ?? [];
-        if (separate && (groups.Count == 0))
-        {
-            diagnostics.Add(CreateRequired(ConfigurationKeys.AttributeGroups, separateValue));
-        }
-
         var sortValue = values[ConfigurationKeys.SortAttributes];
         var sort = ParseName(sortValue, Booleans, defaults.SortAttributes, diagnostics);
         if (sort && (groups.Count == 0))
@@ -389,7 +384,8 @@ public static class OptionsResolver
             NoWrapElements = lists.GetValueOrDefault(ConfigurationKeys.NoWrapElements) ?? [],
             RootElementWrap = ParseName(values[ConfigurationKeys.RootElementWrap], RootElementWraps, defaults.RootElementWrap, diagnostics),
             SeparateMarkupExtensions = ParseName(values[ConfigurationKeys.SeparateMarkupExtensions], Booleans, defaults.SeparateMarkupExtensions, diagnostics),
-            SeparateAttributeGroups = separate,
+            SeparateAttributeGroups = ParseName(values[ConfigurationKeys.SeparateAttributeGroups], Booleans, defaults.SeparateAttributeGroups, diagnostics),
+            SeparateCatchAllAttributes = ParseName(values[ConfigurationKeys.SeparateCatchAllAttributes], Booleans, defaults.SeparateCatchAllAttributes, diagnostics),
             AttributeGroups = groups,
             SortAttributes = sort,
             SortAttributesByName = ParseName(values[ConfigurationKeys.SortAttributesByName], Booleans, defaults.SortAttributesByName, diagnostics),

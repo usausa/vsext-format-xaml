@@ -66,6 +66,7 @@ public sealed class OptionsResolverTests
               "noWrapElements": [ "Setter", "clam:CategoryAxis" ],
               "separateMarkupExtensions": true,
               "separateAttributeGroups": true,
+              "separateCatchAllAttributes": false,
               "attributeGroups": [ "xmlns, xmlns:*", "Grid.*", "*", "*:*" ],
               "maxLineLength": 120,
               "wrapLongElements": true,
@@ -83,6 +84,7 @@ public sealed class OptionsResolverTests
         Assert.Equal(["Setter", "clam:CategoryAxis"], options.NoWrapElements);
         Assert.True(options.SeparateMarkupExtensions);
         Assert.True(options.SeparateAttributeGroups);
+        Assert.False(options.SeparateCatchAllAttributes);
         Assert.Equal(["xmlns, xmlns:*", "Grid.*", "*", "*:*"], options.AttributeGroups);
         Assert.Equal(120, options.MaxLineLength);
         Assert.True(options.WrapLongElements);
@@ -212,7 +214,6 @@ public sealed class OptionsResolverTests
     }
 
     [Theory]
-    [InlineData(ConfigurationKeys.SeparateAttributeGroups)]
     [InlineData(ConfigurationKeys.SortAttributes)]
     public void AttributeGroupsAreRequired(string key)
     {
@@ -334,6 +335,7 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.RootElementWrap, "null")]
     [InlineData(ConfigurationKeys.SeparateMarkupExtensions, "\"true\"")]
     [InlineData(ConfigurationKeys.SeparateAttributeGroups, "\"true\"")]
+    [InlineData(ConfigurationKeys.SeparateCatchAllAttributes, "1")]
     [InlineData(ConfigurationKeys.AttributeGroups, "\"*\"")]
     [InlineData(ConfigurationKeys.AttributeGroups, "[\"a,,b\"]")]
     [InlineData(ConfigurationKeys.AttributeGroups, "[\" \"]")]

@@ -24,7 +24,7 @@ internal static class TagLayout
             lineBreak,
             options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize),
             options.NoWrapElements.Count > 0 ? new HashSet<string>(options.NoWrapElements, StringComparer.Ordinal) : null,
-            options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null,
+            (options.AttributeGroups.Count > 0) && (options.SeparateAttributeGroups || options.SeparateCatchAllAttributes || options.SortAttributes) ? AttributeGroupMatcher.Create(options.AttributeGroups) : null,
             options.FirstLineAttributes.Count > 0 ? AttributeGroupMatcher.Create(options.FirstLineAttributes) : null);
         var elementLayout = ElementLayout.Create(source, tokens, options, context.LineBreak, context.IndentUnit, cancellationToken);
         var commentPadding = options.CommentPadding is { } padding ? new string(' ', padding) : null;
@@ -124,7 +124,7 @@ internal static class TagLayout
         var wrapped = false;
         var onLine = 0;
         var previousGroup = -1;
-        var previousMarkupExtension = false;
+        var previousOwnLine = false;
         var previousEnd = token.Name.End;
         for (var i = 0; i < attributes.Length; i++)
         {
@@ -135,8 +135,9 @@ internal static class TagLayout
             if (wrap)
             {
                 var group = ranks?[index].Group ?? 0;
-                var markupExtension = options.SeparateMarkupExtensions && IsMarkupExtension(source, attribute.Value);
-                if (IsBreakBefore(i, firstLineCount, onLine, group, previousGroup, markupExtension || previousMarkupExtension, column, text, options))
+                var ownLine = (options.SeparateMarkupExtensions && IsMarkupExtension(source, attribute.Value)) ||
+                              (options.SeparateCatchAllAttributes && (ranks?[index].CatchAll ?? true));
+                if (IsBreakBefore(i, firstLineCount, onLine, group, previousGroup, ownLine || previousOwnLine, column, text, options))
                 {
                     separator = continuation;
                     wrapped = true;
@@ -150,7 +151,7 @@ internal static class TagLayout
                 }
 
                 previousGroup = group;
-                previousMarkupExtension = markupExtension;
+                previousOwnLine = ownLine;
             }
 
             if (builder is not null)

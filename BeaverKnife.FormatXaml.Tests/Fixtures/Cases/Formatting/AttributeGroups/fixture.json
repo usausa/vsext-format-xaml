@@ -2,8 +2,10 @@
   "options": {
     "maxAttributesOnOneLine": 1,
     "maxAttributesPerLine": 4,
+    "fillFirstLine": false,
     "noWrapElements": [ "Setter" ],
     "separateAttributeGroups": true,
+    "separateCatchAllAttributes": false,
     "attributeGroups": [
       "xmlns, xmlns:x",
       "xmlns:*",

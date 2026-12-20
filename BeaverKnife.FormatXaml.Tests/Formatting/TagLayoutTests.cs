@@ -8,6 +8,8 @@ public sealed class TagLayoutTests
 
     private static readonly FormatterOptions NoBreakOptions = FormatterOptions.Default with { BreakElements = false };
 
+    private static readonly FormatterOptions PackingIndentOptions = PackingOptions.Default with { AttributeIndent = AttributeIndent.Indent };
+
     [Fact]
     public void AttributesAreAlignedByDefault()
     {
@@ -53,7 +55,7 @@ public sealed class TagLayoutTests
     [InlineData(false, "<Grid\n    A=\"1\" B=\"2\"\n    C=\"3\" D=\"4\" />")]
     public void AlignmentWithAttributesPerLine(bool firstOnSameLine, string expected)
     {
-        var options = FormatterOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
+        var options = PackingOptions.Default with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
     }
@@ -110,7 +112,7 @@ public sealed class TagLayoutTests
     [InlineData(false, "<Grid\n    A=\"1\" B=\"2\"\n    C=\"3\" D=\"4\"\n    E=\"5\" />")]
     public void MaxAttributesPerLine(bool firstOnSameLine, string expected)
     {
-        var options = IndentOptions with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
+        var options = PackingIndentOptions with { MaxAttributesPerLine = 2, FirstAttributeOnSameLine = firstOnSameLine };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" E=\"5\" />", options));
     }
@@ -120,7 +122,7 @@ public sealed class TagLayoutTests
     [InlineData(false, "<Grid\n    A=\"1\" B=\"2\" C=\"3\" D=\"4\" />")]
     public void UnlimitedAttributesPerLine(bool firstOnSameLine, string expected)
     {
-        var options = IndentOptions with { MaxAttributesPerLine = null, FirstAttributeOnSameLine = firstOnSameLine };
+        var options = PackingIndentOptions with { MaxAttributesPerLine = null, FirstAttributeOnSameLine = firstOnSameLine };
 
         Assert.Equal(expected, Format("<Grid A=\"1\" B=\"2\" C=\"3\" D=\"4\" />", options));
     }

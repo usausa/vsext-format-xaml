@@ -48,6 +48,7 @@ public sealed class ConfigMigrateTests
         Assert.Equal(4, options.IndentSize);
         Assert.Equal(1, options.MaxAttributesOnOneLine);
         Assert.Equal(1, options.MaxAttributesPerLine);
+        Assert.False(options.SeparateCatchAllAttributes);
         Assert.True(options.FirstAttributeOnSameLine);
         Assert.True(options.FillFirstLine);
         Assert.Equal(["Setter", "GradientStop"], options.NoWrapElements);
@@ -73,6 +74,7 @@ public sealed class ConfigMigrateTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("converted   AttributesTolerance = 1 (line 3) -> maxAttributesOnOneLine = 1", result.Output, StringComparison.Ordinal);
+        Assert.Contains("converted   MaxAttributesPerLine = 1 (default) -> maxAttributesPerLine = 1, separateCatchAllAttributes = false", result.Output, StringComparison.Ordinal);
         Assert.Contains("converted   NewlineExemptionElements = \"Setter, GradientStop\" (line 5) -> noWrapElements = [2 items]: Line breaks in the string were accepted.", result.Output, StringComparison.Ordinal);
         Assert.Contains("approximate AttributeOrderingRuleGroups = [4 items] (line 8)", result.Output, StringComparison.Ordinal);
         Assert.Contains("unsupported ReorderVSM = First (line 14)", result.Output, StringComparison.Ordinal);

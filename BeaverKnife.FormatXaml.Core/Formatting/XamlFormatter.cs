@@ -96,11 +96,6 @@ public static class XamlFormatter
             throw new ArgumentException("Invalid element name in InlineElements.", nameof(options));
         }
 
-        if (options.SeparateAttributeGroups && (options.AttributeGroups.Count == 0))
-        {
-            throw new ArgumentException("AttributeGroups is required when SeparateAttributeGroups is enabled.", nameof(options));
-        }
-
         if (options.SortAttributes && (options.AttributeGroups.Count == 0))
         {
             throw new ArgumentException("AttributeGroups is required when SortAttributes is enabled.", nameof(options));
