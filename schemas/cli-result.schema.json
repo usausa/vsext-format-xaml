@@ -23,10 +23,9 @@
     "positiveInteger": { "type": "integer", "minimum": 1 },
     "file": {
       "type": "object",
-      "required": [ "path", "dialect", "status", "sourceTextHash", "diagnostics", "edits" ],
+      "required": [ "path", "status", "sourceTextHash", "diagnostics", "edits" ],
       "properties": {
         "path": { "type": "string", "minLength": 1 },
-        "dialect": { "enum": [ "xml", "maui11", "avalonia", null ] },
         "status": { "enum": [ "unchanged", "needs_formatting", "formatted", "error" ] },
         "sourceTextHash": {
           "oneOf": [

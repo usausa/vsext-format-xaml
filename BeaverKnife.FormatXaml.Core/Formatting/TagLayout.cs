@@ -27,6 +27,7 @@ internal static class TagLayout
             options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null,
             options.FirstLineAttributes.Count > 0 ? AttributeGroupMatcher.Create(options.FirstLineAttributes) : null);
         var elementLayout = ElementLayout.Create(source, tokens, options, context.LineBreak, context.IndentUnit, cancellationToken);
+        var commentPadding = options.CommentPadding is { } padding ? new string(' ', padding) : null;
         for (var i = 0; i < tokens.Length; i++)
         {
             if ((i % CancellationInterval) == 0)
@@ -37,6 +38,12 @@ internal static class TagLayout
             elementLayout?.AddEdits(tokens, i, edits);
 
             ref readonly var token = ref tokens[i];
+            if ((token.Kind == XamlTokenKind.Comment) && (commentPadding is not null) && !token.IsProtected)
+            {
+                CommentLayout.AddEdits(source, in token, commentPadding, edits);
+                continue;
+            }
+
             if ((token.Kind != XamlTokenKind.StartTag) || token.IsProtected)
             {
                 continue;

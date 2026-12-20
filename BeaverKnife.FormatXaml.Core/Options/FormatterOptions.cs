@@ -1,7 +1,5 @@
 namespace BeaverKnife.FormatXaml.Core.Options;
 
-using BeaverKnife.FormatXaml.Core.Syntax;
-
 public sealed record FormatterOptions
 {
     public static IReadOnlyList<string> DefaultInlineElements { get; } =
@@ -21,8 +19,6 @@ public sealed record FormatterOptions
     ];
 
     public static FormatterOptions Default { get; } = new();
-
-    public XamlDialect Dialect { get; init; } = XamlDialect.Auto;
 
     public bool IndentElements { get; init; } = true;
 
@@ -67,6 +63,8 @@ public sealed record FormatterOptions
     public bool SpaceBeforeClosingSlash { get; init; } = true;
 
     public CollapseEmptyElements CollapseEmptyElements { get; init; } = CollapseEmptyElements.Empty;
+
+    public int? CommentPadding { get; init; }
 
     public IndentStyle IndentStyle { get; init; } = IndentStyle.Space;
 

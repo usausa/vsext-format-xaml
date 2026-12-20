@@ -26,19 +26,12 @@ internal sealed class CliApplication
 
     private const string SarifUnavailable = "--format sarif is only available with check.";
 
-    private static readonly string[] Dialects = ["auto", "xml", "maui11", "avalonia"];
-
     private readonly CliEnvironment environment;
 
     private readonly Option<string> formatOption = new("--format")
     {
         Description = "Report format: text, json, diff or sarif.",
         DefaultValueFactory = static _ => FormatText
-    };
-
-    private readonly Option<string?> dialectOption = new("--dialect")
-    {
-        Description = "XAML dialect: auto, xml, maui11 or avalonia."
     };
 
     private readonly Option<string[]> excludeOption = new("--exclude")
@@ -95,7 +88,6 @@ internal sealed class CliApplication
         this.environment = environment;
 
         formatOption.AcceptOnlyFromAmong(FormatText, FormatJson, FormatDiff, FormatSarif);
-        dialectOption.AcceptOnlyFromAmong(Dialects);
 
         var checkCommand = new Command(CommandNames.Check, "Check whether files need formatting.");
         AddFormatSymbols(checkCommand);
@@ -111,8 +103,7 @@ internal sealed class CliApplication
         var showCommand = new Command("show", "Show the resolved configuration for a file.")
         {
             configPathArgument,
-            formatOption,
-            dialectOption
+            formatOption
         };
         showCommand.SetAction((parseResult, _) => Task.FromResult(RunConfigShow(parseResult)));
 
@@ -173,7 +164,6 @@ internal sealed class CliApplication
     {
         command.Add(pathsArgument);
         command.Add(formatOption);
-        command.Add(dialectOption);
         command.Add(excludeOption);
         command.Add(stdinFileNameOption);
     }
@@ -198,7 +188,6 @@ internal sealed class CliApplication
             command,
             paths.Length == 0 ? ["."] : paths,
             write ? FormatOutput.Write : stdout ? FormatOutput.StandardOutput : FormatOutput.Report,
-            parseResult.GetValue(dialectOption),
             parseResult.GetValue(excludeOption) ?? [],
             stdinFileName,
             format == FormatJson);
@@ -316,16 +305,15 @@ internal sealed class CliApplication
             return WriteArgumentErrors(parseResult, [error]);
         }
 
-        var dialect = parseResult.GetValue(dialectOption);
-        var overrides = dialect is null ? null : new Dictionary<string, string> { [ConfigurationKeys.Dialect] = dialect };
         var fullPath = Path.GetFullPath(path, environment.CurrentDirectory);
-        var resolved = OptionsResolver.Resolve(fullPath, overrides);
+        var resolved = OptionsResolver.Resolve(fullPath);
         var configuration = resolved with
         {
             Values = resolved.Values
                 .Select(x => x.Path is null ? x : x with { Path = PathDisplay.ToDisplay(x.Path, environment.CurrentDirectory) })
                 .ToList(),
-            ConfigurationPath = resolved.ConfigurationPath is null ? null : PathDisplay.ToDisplay(resolved.ConfigurationPath, environment.CurrentDirectory)
+            ConfigurationPath = resolved.ConfigurationPath is null ? null : PathDisplay.ToDisplay(resolved.ConfigurationPath, environment.CurrentDirectory),
+            Diagnostics = PathDisplay.ToDisplay(resolved.Diagnostics, environment.CurrentDirectory)
         };
         var displayPath = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
 

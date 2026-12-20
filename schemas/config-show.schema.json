@@ -26,10 +26,10 @@
       "required": [ "key", "value", "origin", "path", "line" ],
       "properties": {
         "key": {
-          "enum": [ "indentStyle", "indentSize", "tabWidth", "indentElements", "breakElements", "inlineElements", "maxBlankLines", "wrapMode", "maxAttributesOnOneLine", "maxAttributesPerLine", "firstAttributeOnSameLine", "fillFirstLine", "firstLineAttributes", "attributeIndent", "noWrapElements", "separateMarkupExtensions", "separateAttributeGroups", "attributeGroups", "sortAttributes", "sortAttributesByName", "maxLineLength", "wrapLongElements", "closingBracketOnNewLine", "spaceBeforeClosingSlash", "collapseEmptyElements", "dialect", "exclude" ]
+          "enum": [ "indentStyle", "indentSize", "tabWidth", "indentElements", "breakElements", "inlineElements", "maxBlankLines", "wrapMode", "maxAttributesOnOneLine", "maxAttributesPerLine", "firstAttributeOnSameLine", "fillFirstLine", "firstLineAttributes", "attributeIndent", "noWrapElements", "separateMarkupExtensions", "separateAttributeGroups", "attributeGroups", "sortAttributes", "sortAttributesByName", "maxLineLength", "wrapLongElements", "closingBracketOnNewLine", "spaceBeforeClosingSlash", "collapseEmptyElements", "commentPadding", "exclude" ]
         },
         "value": { "type": [ "string", "number", "boolean", "null", "array" ], "items": { "type": "string" } },
-        "origin": { "enum": [ "default", "file", "explicit" ] },
+        "origin": { "enum": [ "default", "file" ] },
         "path": { "type": [ "string", "null" ] },
         "line": { "oneOf": [ { "type": "integer", "minimum": 1 }, { "type": "null" } ] }
       },

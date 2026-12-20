@@ -1,0 +1,19 @@
+<!--Page-->
+<Grid>
+    <!--   Header   -->
+    <!--	Tabs	-->
+    <Button Content="OK" /><!--OK button-->
+    <!-- Already padded -->
+    <!--Width > 100-->
+    <!--
+        Multi-line
+    -->
+    <!--<Button Content="Old" />-->
+    <!---->
+    <!--   -->
+    <!--#region Body-->
+    <TextBlock>Text <!--inline--> text</TextBlock>
+    <TextBlock xml:space="preserve"><!--preserved--></TextBlock>
+    <!--#endregion-->
+    <!--Ends with- -->
+</Grid>

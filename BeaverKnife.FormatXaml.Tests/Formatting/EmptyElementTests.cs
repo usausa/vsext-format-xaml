@@ -78,11 +78,11 @@ public sealed class EmptyElementTests
     public void SafetyCheckAcceptsOnlyCollapse(string source, string start, string end, string replacement, bool expected)
     {
         var token = TestContext.Current.CancellationToken;
-        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, token).Tokens.Span;
+        var tokens = XamlScanner.Scan(source, token).Tokens.Span;
         var offset = source.IndexOf(start, source.IndexOf("<B", StringComparison.Ordinal), StringComparison.Ordinal);
         var length = source.IndexOf(end, offset, StringComparison.Ordinal) + end.Length - offset;
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, XamlDialect.Xml, token));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, token));
     }
 
     [Theory]
@@ -93,9 +93,9 @@ public sealed class EmptyElementTests
     {
         const string source = "<Label Padding=\"1\" Margin=\"2\"></Label>";
         var token = TestContext.Current.CancellationToken;
-        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, token).Tokens.Span;
+        var tokens = XamlScanner.Scan(source, token).Tokens.Span;
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(6, source.Length - 6, replacement)], tokens, XamlDialect.Xml, token));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(6, source.Length - 6, replacement)], tokens, token));
     }
 
     private static string Format(string source, FormatterOptions options)

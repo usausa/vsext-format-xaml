@@ -124,9 +124,9 @@ public sealed class AttributeSortTests
     public void SafetyCheckComparesAttributes(string replacement, bool expected)
     {
         const string source = "<Grid A=\"1\" B=\"2\" />";
-        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, TestContext.Current.CancellationToken).Tokens.Span;
+        var tokens = XamlScanner.Scan(source, TestContext.Current.CancellationToken).Tokens.Span;
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(5, 13, replacement)], tokens, XamlDialect.Xml, TestContext.Current.CancellationToken));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(5, 13, replacement)], tokens, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -135,9 +135,9 @@ public sealed class AttributeSortTests
     [InlineData("<Grid A=\"1\" B=\"2\" />", 5, 1, "x")]
     public void SafetyCheckRejectsEditsOutsideAttributeRegions(string source, int offset, int length, string replacement)
     {
-        var tokens = XamlScanner.Scan(source, XamlDialect.Xml, TestContext.Current.CancellationToken).Tokens.Span;
+        var tokens = XamlScanner.Scan(source, TestContext.Current.CancellationToken).Tokens.Span;
 
-        Assert.False(XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, XamlDialect.Xml, TestContext.Current.CancellationToken));
+        Assert.False(XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, TestContext.Current.CancellationToken));
     }
 
     private static string Format(string source, FormatterOptions options)

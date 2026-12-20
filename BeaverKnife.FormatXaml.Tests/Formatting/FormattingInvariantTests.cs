@@ -23,7 +23,9 @@ public sealed class FormattingInvariantTests
         ["noBlankLines"] = static x => x with { MaxBlankLines = 0 },
         ["noInline"] = static x => x with { InlineElements = [] },
         ["noCollapse"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.None },
-        ["collapseWhitespace"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.Whitespace }
+        ["collapseWhitespace"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.Whitespace },
+        ["commentPadding0"] = static x => x with { CommentPadding = 0 },
+        ["commentPadding2"] = static x => x with { CommentPadding = 2 }
     };
 
     public static TheoryData<string, string> Cases
@@ -64,19 +66,25 @@ public sealed class FormattingInvariantTests
         Assert.Equal(FormatStatus.Success, second.Status);
         Assert.Empty(second.Edits);
 
-        var (collapsedInput, before) = Collapse(fixture.Input, XamlScanner.Scan(fixture.Input, options.Dialect, token).Tokens.Span, options.CollapseEmptyElements);
+        var (collapsedInput, before) = Collapse(fixture.Input, XamlScanner.Scan(fixture.Input, token).Tokens.Span, options.CollapseEmptyElements);
         var reordered = options.SortAttributes || (options.FirstLineAttributes.Count > 0);
         if (!reordered)
         {
             Assert.Equal(RemoveWhitespace(collapsedInput), RemoveWhitespace(output));
         }
 
-        var after = GetTokens(output, options.Dialect, token);
+        var after = GetTokens(output, token);
         Assert.Equal(before.Count, after.Count);
         for (var i = 0; i < before.Count; i++)
         {
             Assert.Equal(before[i].Kind, after[i].Kind);
             Assert.Equal(before[i].IsProtected, after[i].IsProtected);
+            if ((before[i].Kind == XamlTokenKind.Comment) && !before[i].IsProtected && (options.CommentPadding is not null))
+            {
+                Assert.Equal(CommentText(fixture.Input, before[i].Range), CommentText(output, after[i].Range));
+                continue;
+            }
+
             if ((before[i].Kind != XamlTokenKind.StartTag) || before[i].IsProtected)
             {
                 Assert.Equal(Text(fixture.Input, before[i].Range), Text(output, after[i].Range));
@@ -97,8 +105,8 @@ public sealed class FormattingInvariantTests
         }
     }
 
-    private static List<XamlToken> GetTokens(string source, XamlDialect dialect, CancellationToken cancellationToken) =>
-        XamlScanner.Scan(source, dialect, cancellationToken).Tokens.ToArray()
+    private static List<XamlToken> GetTokens(string source, CancellationToken cancellationToken) =>
+        XamlScanner.Scan(source, cancellationToken).Tokens.ToArray()
             .Where(x => !IsWhitespaceText(source, x))
             .ToList();
 
@@ -146,6 +154,8 @@ public sealed class FormattingInvariantTests
         (token.Kind == XamlTokenKind.Text) && !token.IsProtected && String.IsNullOrWhiteSpace(Text(source, token.Range));
 
     private static string Text(string source, TextRange range) => source.Substring(range.Offset, range.Length);
+
+    private static string CommentText(string source, TextRange range) => Text(source, range)[4..^3].Trim(' ', '\t', '\r', '\n');
 
     private static string RemoveWhitespace(string source) => string.Concat(source.Where(static x => !Char.IsWhiteSpace(x)));
 }

@@ -348,7 +348,7 @@ internal static class XamlStylerMigrator
         context.Add(NoNewLineMarkupExtensions, MigrationStatus.Ignored, "Markup extension values are not broken into lines.");
         AddUnsupportedUnlessFirst(context, ThicknessSeparator, ValuesNotChanged);
         context.Add(ThicknessAttributes, MigrationStatus.Ignored, "Only used by ThicknessSeparator.");
-        context.Add(CommentPadding, MigrationStatus.Unsupported, "Comments are not changed.");
+        context.Add(CommentPadding, MigrationStatus.Approximate, "Multi-line comments and #region comments are not changed.", (ConfigurationKeys.CommentPadding, Math.Max(0, (int)context[CommentPadding].Value!)));
         context.Add(FormatOnSave, MigrationStatus.Ignored, "Set 'Format on save' in the Visual Studio extension.");
         context.Add(SaveAndCloseOnFormat, MigrationStatus.Ignored, "Not used by this tool.");
         AddUnsupportedIf(context, IgnoreDesignTimeReferencePrefix, "Prefixes are not ignored when matching attribute groups.");

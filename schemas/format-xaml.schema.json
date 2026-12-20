@@ -69,7 +69,7 @@
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
     "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },
-    "dialect": { "enum": [ "auto", "xml", "maui11", "avalonia" ], "default": "auto" },
+    "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
     "exclude": {
       "type": "array",
       "items": { "type": "string", "minLength": 1, "pattern": "\\S" },

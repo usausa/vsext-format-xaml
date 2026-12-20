@@ -2,7 +2,6 @@ namespace BeaverKnife.FormatXaml.Core.Configuration;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Options;
-using BeaverKnife.FormatXaml.Core.Syntax;
 
 public sealed class OptionsResolverTests
 {
@@ -36,7 +35,6 @@ public sealed class OptionsResolverTests
               "maxAttributesPerLine": null,
               "firstAttributeOnSameLine": false,
               "attributeIndent": "indent",
-              "dialect": "avalonia",
               "exclude": []
             }
             """);
@@ -46,7 +44,6 @@ public sealed class OptionsResolverTests
         Assert.Empty(result.Diagnostics);
         var expected = new FormatterOptions
         {
-            Dialect = XamlDialect.Avalonia,
             WrapMode = WrapMode.None,
             MaxAttributesOnOneLine = 0,
             MaxAttributesPerLine = null,
@@ -143,6 +140,21 @@ public sealed class OptionsResolverTests
         Assert.Equal(expected, options.MaxBlankLines);
     }
 
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("2", 2)]
+    [InlineData("null", null)]
+    public void CommentPaddingIsApplied(string value, int? expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""{ "commentPadding": {{value}} }""");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(FormatterOptions.Default with { CommentPadding = expected }, result.Options);
+    }
+
     [Fact]
     public void InlineElementsDefaultIsShown()
     {
@@ -212,12 +224,12 @@ public sealed class OptionsResolverTests
     {
         using var temp = new TempDirectory();
         temp.Write(ConfigurationKeys.FileName, """{ "wrapMode": "none", "indentSize": 2 }""");
-        var nearest = temp.Write("src/Views/" + ConfigurationKeys.FileName, """{ "dialect": "maui11" }""");
+        var nearest = temp.Write("src/Views/" + ConfigurationKeys.FileName, """{ "maxBlankLines": 2 }""");
 
         var result = OptionsResolver.Resolve(temp.Combine("src/Views/Pages/MainPage.xaml"));
 
         Assert.Equal(Path.GetFullPath(nearest), result.ConfigurationPath);
-        Assert.Equal(FormatterOptions.Default with { Dialect = XamlDialect.Maui11 }, result.Options);
+        Assert.Equal(FormatterOptions.Default with { MaxBlankLines = 2 }, result.Options);
     }
 
     [Fact]
@@ -247,12 +259,12 @@ public sealed class OptionsResolverTests
     public void OriginIsReported()
     {
         using var temp = new TempDirectory();
-        var config = temp.Write(ConfigurationKeys.FileName, "{\n  \"indentSize\": 2,\n  \"dialect\": \"maui11\"\n}\n");
+        var config = temp.Write(ConfigurationKeys.FileName, "{\n  \"indentSize\": 2,\n  \"wrapMode\": \"none\"\n}\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("Views/MainPage.xaml"));
 
-        var dialect = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.Dialect);
-        Assert.Equal(new ResolvedValue(ConfigurationKeys.Dialect, "maui11", OptionOrigin.File, config, 3), dialect);
+        var wrapMode = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.WrapMode);
+        Assert.Equal(new ResolvedValue(ConfigurationKeys.WrapMode, "none", OptionOrigin.File, config, 3), wrapMode);
     }
 
     [Theory]
@@ -286,6 +298,9 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.SpaceBeforeClosingSlash, "null")]
     [InlineData(ConfigurationKeys.CollapseEmptyElements, "\"all\"")]
     [InlineData(ConfigurationKeys.CollapseEmptyElements, "true")]
+    [InlineData(ConfigurationKeys.CommentPadding, "-1")]
+    [InlineData(ConfigurationKeys.CommentPadding, "1.5")]
+    [InlineData(ConfigurationKeys.CommentPadding, "\"1\"")]
     [InlineData(ConfigurationKeys.FillFirstLine, "1")]
     [InlineData(ConfigurationKeys.FirstLineAttributes, "\"x:Name\"")]
     [InlineData(ConfigurationKeys.FirstLineAttributes, "[1]")]
@@ -299,8 +314,6 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.InlineElements, "[\"a b\"]")]
     [InlineData(ConfigurationKeys.MaxBlankLines, "-1")]
     [InlineData(ConfigurationKeys.MaxBlankLines, "1.5")]
-    [InlineData(ConfigurationKeys.Dialect, "\"wpf\"")]
-    [InlineData(ConfigurationKeys.Dialect, "{}")]
     [InlineData(ConfigurationKeys.Exclude, "\"obj\"")]
     [InlineData(ConfigurationKeys.Exclude, "[1]")]
     [InlineData(ConfigurationKeys.Exclude, "[\"\"]")]
@@ -338,34 +351,6 @@ public sealed class OptionsResolverTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
         Assert.Equal(new DiagnosticLocation(config, line, null), diagnostic.Location);
-    }
-
-    [Fact]
-    public void ExplicitValuesWin()
-    {
-        using var temp = new TempDirectory();
-        temp.Write(ConfigurationKeys.FileName, """{ "dialect": "xml" }""");
-
-        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"), new Dictionary<string, string> { [ConfigurationKeys.Dialect] = "maui11" });
-
-        Assert.Equal(XamlDialect.Maui11, result.Options?.Dialect);
-        var dialect = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.Dialect);
-        Assert.Equal(new ResolvedValue(ConfigurationKeys.Dialect, "maui11", OptionOrigin.Explicit, null, null), dialect);
-    }
-
-    [Theory]
-    [InlineData(ConfigurationKeys.Dialect, "wpf")]
-    [InlineData("unknown", "1")]
-    public void InvalidExplicitValueIsArgumentError(string key, string value)
-    {
-        using var temp = new TempDirectory();
-
-        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"), new Dictionary<string, string> { [key] = value });
-
-        Assert.Null(result.Options);
-        var diagnostic = Assert.Single(result.Diagnostics);
-        Assert.Equal(DiagnosticCodes.InvalidArgument, diagnostic.Code);
-        Assert.Null(diagnostic.Location);
     }
 
     [Theory]

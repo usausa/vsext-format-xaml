@@ -29,7 +29,7 @@ public sealed class CliResultSchemaTests
 
     [Theory]
     [InlineData("MainPage.xaml")]
-    [InlineData("Generated/Page.xaml", "--dialect", "maui11")]
+    [InlineData("Generated/Page.xaml")]
     [InlineData("Invalid/Page.xaml")]
     public async Task ConfigShowMatchesSchema(params string[] args)
     {

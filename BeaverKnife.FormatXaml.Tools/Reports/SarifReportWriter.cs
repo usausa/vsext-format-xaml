@@ -23,7 +23,6 @@ internal static class SarifReportWriter
         [DiagnosticCodes.UnsupportedInput] = (nameof(DiagnosticCodes.UnsupportedInput), "The XAML contains unsupported content."),
         [DiagnosticCodes.LimitExceeded] = (nameof(DiagnosticCodes.LimitExceeded), "The input exceeds a limit."),
         [DiagnosticCodes.UnsupportedEncoding] = (nameof(DiagnosticCodes.UnsupportedEncoding), "The encoding is not supported."),
-        [DiagnosticCodes.DialectRequired] = (nameof(DiagnosticCodes.DialectRequired), "The XAML dialect must be specified."),
         [DiagnosticCodes.InvalidConfiguration] = (nameof(DiagnosticCodes.InvalidConfiguration), "The configuration is invalid."),
         [DiagnosticCodes.IoError] = (nameof(DiagnosticCodes.IoError), "An I/O error occurred."),
         [DiagnosticCodes.Conflict] = (nameof(DiagnosticCodes.Conflict), "The file was changed by another process."),

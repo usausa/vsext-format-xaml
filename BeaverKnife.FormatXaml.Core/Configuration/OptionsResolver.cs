@@ -6,7 +6,6 @@ using System.Text.Json;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Formatting;
 using BeaverKnife.FormatXaml.Core.Options;
-using BeaverKnife.FormatXaml.Core.Syntax;
 
 public static class OptionsResolver
 {
@@ -37,14 +36,6 @@ public static class OptionsResolver
         ("none", CollapseEmptyElements.None),
         ("empty", CollapseEmptyElements.Empty),
         ("whitespace", CollapseEmptyElements.Whitespace)
-    ];
-
-    private static readonly (string Name, XamlDialect Value)[] Dialects =
-    [
-        ("auto", XamlDialect.Auto),
-        ("xml", XamlDialect.Xml),
-        ("maui11", XamlDialect.Maui11),
-        ("avalonia", XamlDialect.Avalonia)
     ];
 
     private static readonly (string Name, bool Value)[] Booleans =
@@ -80,12 +71,12 @@ public static class OptionsResolver
         [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.CollapseEmptyElements] = [JsonTokenType.String],
-        [ConfigurationKeys.Dialect] = [JsonTokenType.String]
+        [ConfigurationKeys.CommentPadding] = [JsonTokenType.Number, JsonTokenType.Null]
     };
 
     private static readonly Dictionary<string, ResolvedValue> Defaults = CreateDefaults();
 
-    public static ResolvedConfiguration Resolve(string filePath, IReadOnlyDictionary<string, string>? overrides = null)
+    public static ResolvedConfiguration Resolve(string filePath)
     {
         var fullPath = Path.GetFullPath(filePath);
         var values = new Dictionary<string, ResolvedValue>(Defaults, StringComparer.Ordinal);
@@ -97,11 +88,6 @@ public static class OptionsResolver
         if (configurationPath is not null)
         {
             ApplyFile(configurationPath, values, exclude, lists, diagnostics);
-        }
-
-        if (overrides is not null)
-        {
-            ApplyOverrides(overrides, values, diagnostics);
         }
 
         var options = CreateOptions(values, lists, diagnostics);
@@ -144,7 +130,7 @@ public static class OptionsResolver
             (ConfigurationKeys.ClosingBracketOnNewLine, GetName(Booleans, options.ClosingBracketOnNewLine)),
             (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
             (ConfigurationKeys.CollapseEmptyElements, GetName(CollapseModes, options.CollapseEmptyElements)),
-            (ConfigurationKeys.Dialect, GetName(Dialects, options.Dialect)),
+            (ConfigurationKeys.CommentPadding, Null),
             (ConfigurationKeys.Exclude, EmptyList)
         };
 
@@ -304,20 +290,6 @@ public static class OptionsResolver
         return true;
     }
 
-    private static void ApplyOverrides(IReadOnlyDictionary<string, string> overrides, Dictionary<string, ResolvedValue> values, List<Diagnostic> diagnostics)
-    {
-        foreach (var (key, value) in overrides.OrderBy(static x => x.Key, StringComparer.Ordinal))
-        {
-            if (!ValueKinds.ContainsKey(key))
-            {
-                diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidArgument, $"Unknown key '{key}'.", null, null));
-                continue;
-            }
-
-            values[key] = new ResolvedValue(key, value, OptionOrigin.Explicit, null, null);
-        }
-    }
-
     private static FormatterOptions CreateOptions(Dictionary<string, ResolvedValue> values, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
     {
         var defaults = FormatterOptions.Default;
@@ -352,6 +324,11 @@ public static class OptionsResolver
             ? (int?)null
             : ParseNumber(maxBlankLinesValue, 0, 0, diagnostics);
 
+        var commentPaddingValue = values[ConfigurationKeys.CommentPadding];
+        var commentPadding = commentPaddingValue.Value == Null
+            ? (int?)null
+            : ParseNumber(commentPaddingValue, 0, 0, diagnostics);
+
         var separateValue = values[ConfigurationKeys.SeparateAttributeGroups];
         var separate = ParseName(separateValue, Booleans, defaults.SeparateAttributeGroups, diagnostics);
         var groups = lists.GetValueOrDefault(ConfigurationKeys.AttributeGroups) ?? [];
@@ -369,7 +346,6 @@ public static class OptionsResolver
 
         return new FormatterOptions
         {
-            Dialect = ParseName(values[ConfigurationKeys.Dialect], Dialects, defaults.Dialect, diagnostics),
             IndentElements = ParseName(values[ConfigurationKeys.IndentElements], Booleans, defaults.IndentElements, diagnostics),
             BreakElements = ParseName(values[ConfigurationKeys.BreakElements], Booleans, defaults.BreakElements, diagnostics),
             InlineElements = lists.GetValueOrDefault(ConfigurationKeys.InlineElements) ?? defaults.InlineElements,
@@ -392,6 +368,7 @@ public static class OptionsResolver
             ClosingBracketOnNewLine = ParseName(values[ConfigurationKeys.ClosingBracketOnNewLine], Booleans, defaults.ClosingBracketOnNewLine, diagnostics),
             SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
             CollapseEmptyElements = ParseName(values[ConfigurationKeys.CollapseEmptyElements], CollapseModes, defaults.CollapseEmptyElements, diagnostics),
+            CommentPadding = commentPadding,
             IndentStyle = ParseName(values[ConfigurationKeys.IndentStyle], IndentStyles, defaults.IndentStyle, diagnostics),
             IndentSize = indentSize,
             TabWidth = tabWidth
@@ -434,11 +411,8 @@ public static class OptionsResolver
         return fallback;
     }
 
-    private static Diagnostic CreateInvalidValue(ResolvedValue value)
-    {
-        var code = value.Origin == OptionOrigin.Explicit ? DiagnosticCodes.InvalidArgument : DiagnosticCodes.InvalidConfiguration;
-        return ConfigurationFileReader.CreateError(code, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
-    }
+    private static Diagnostic CreateInvalidValue(ResolvedValue value) =>
+        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
 
     private static Diagnostic CreateRequired(string key, ResolvedValue value) =>
         ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{key}' is required when '{value.Key}' is true.", value.Path, value.Line);

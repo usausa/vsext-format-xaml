@@ -70,16 +70,15 @@ public sealed class XamlScannerTests
     }
 
     [Theory]
-    [InlineData("<Window xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Code><![CDATA[ if (a < b) { } ]]></x:Code><Grid /></Window>", XamlDialect.Xml)]
-    [InlineData("<Window xmlns:xx=\"http://schemas.microsoft.com/winfx/2009/xaml\"><xx:Code><![CDATA[ x ]]></xx:Code><Grid /></Window>", XamlDialect.Xml)]
-    [InlineData("<ContentPage><x:Code><![CDATA[ x ]]></x:Code><Grid /></ContentPage>", XamlDialect.Maui11)]
-    public void XamlCodeIsProtected(string source, XamlDialect dialect)
+    [InlineData("<Window xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Code><![CDATA[ if (a < b) { } ]]></x:Code><Grid /></Window>")]
+    [InlineData("<Window xmlns:xx=\"http://schemas.microsoft.com/winfx/2009/xaml\"><xx:Code><![CDATA[ x ]]></xx:Code><Grid /></Window>")]
+    [InlineData("<ContentPage><x:Code><![CDATA[ x ]]></x:Code><Grid /></ContentPage>")]
+    [InlineData("<ContentPage><y:Code><![CDATA[ x ]]></y:Code><Grid /></ContentPage>")]
+    public void XamlCodeIsProtected(string source)
     {
-        var tokens = XamlScanner.Scan(source, dialect, CancellationToken.None).Tokens.ToArray();
-
         Assert.Equal(
             [false, true, true, true, false, false],
-            tokens.Select(static x => x.IsProtected));
+            Scan(source).Select(static x => x.IsProtected));
     }
 
     [Fact]
@@ -103,7 +102,7 @@ public sealed class XamlScannerTests
     {
         var source = string.Concat(Enumerable.Repeat("<a>", XamlScanner.MaxDepth + 1)) + string.Concat(Enumerable.Repeat("</a>", XamlScanner.MaxDepth + 1));
 
-        var diagnostic = XamlScanner.Scan(source, XamlDialect.Xml, CancellationToken.None).Diagnostic;
+        var diagnostic = XamlScanner.Scan(source, CancellationToken.None).Diagnostic;
 
         Assert.NotNull(diagnostic);
         Assert.Equal(DiagnosticCodes.LimitExceeded, diagnostic.Code);
@@ -115,7 +114,7 @@ public sealed class XamlScannerTests
     {
         var source = string.Concat(Enumerable.Repeat("<a>", XamlScanner.MaxDepth)) + string.Concat(Enumerable.Repeat("</a>", XamlScanner.MaxDepth));
 
-        Assert.Null(XamlScanner.Scan(source, XamlDialect.Xml, CancellationToken.None).Diagnostic);
+        Assert.Null(XamlScanner.Scan(source, CancellationToken.None).Diagnostic);
     }
 
     [Fact]
@@ -124,12 +123,12 @@ public sealed class XamlScannerTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        Assert.Throws<OperationCanceledException>(() => XamlScanner.Scan("<Grid />", XamlDialect.Xml, cts.Token));
+        Assert.Throws<OperationCanceledException>(() => XamlScanner.Scan("<Grid />", cts.Token));
     }
 
     private static XamlToken[] Scan(string source)
     {
-        var result = XamlScanner.Scan(source, XamlDialect.Xml, CancellationToken.None);
+        var result = XamlScanner.Scan(source, CancellationToken.None);
         Assert.Null(result.Diagnostic);
         return result.Tokens.ToArray();
     }

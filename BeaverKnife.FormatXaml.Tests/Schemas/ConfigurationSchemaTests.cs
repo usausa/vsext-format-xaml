@@ -8,8 +8,8 @@ public sealed class ConfigurationSchemaTests
     [Theory]
     [InlineData("{}")]
     [InlineData("""{ "$schema": "./format-xaml.schema.json", "indentSize": 2 }""")]
-    [InlineData("""{ "indentStyle": "tab", "indentSize": 2, "tabWidth": 8, "wrapMode": "none", "maxAttributesOnOneLine": 0, "maxAttributesPerLine": null, "firstAttributeOnSameLine": false, "attributeIndent": "indent", "dialect": "avalonia", "exclude": [] }""")]
-    [InlineData("""{ "maxAttributesOnOneLine": 2147483647, "maxAttributesPerLine": 3, "dialect": "maui11" }""")]
+    [InlineData("""{ "indentStyle": "tab", "indentSize": 2, "tabWidth": 8, "wrapMode": "none", "maxAttributesOnOneLine": 0, "maxAttributesPerLine": null, "firstAttributeOnSameLine": false, "attributeIndent": "indent", "exclude": [] }""")]
+    [InlineData("""{ "maxAttributesOnOneLine": 2147483647, "maxAttributesPerLine": 3 }""")]
     [InlineData("""{ "exclude": [ "Generated", "**/*.g.xaml" ] }""")]
     [InlineData("""{ "noWrapElements": [ "Setter", "clam:CategoryAxis" ], "separateMarkupExtensions": true, "separateAttributeGroups": true, "attributeGroups": [ "xmlns, xmlns:*", "Grid.Row, Grid.Ro?", "*", "*:*" ], "maxLineLength": 120, "wrapLongElements": true, "closingBracketOnNewLine": true, "spaceBeforeClosingSlash": false }""")]
     [InlineData("""{ "separateAttributeGroups": false, "attributeGroups": [], "maxLineLength": null, "wrapLongElements": false }""")]
@@ -20,6 +20,8 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "inlineElements": [], "maxBlankLines": null }""")]
     [InlineData("""{ "collapseEmptyElements": "none" }""")]
     [InlineData("""{ "collapseEmptyElements": "whitespace" }""")]
+    [InlineData("""{ "commentPadding": 0 }""")]
+    [InlineData("""{ "commentPadding": null }""")]
     public void ValidExamplesAreAccepted(string json)
     {
         Assert.True(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
@@ -41,7 +43,6 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "maxAttributesPerLine": 0 }""")]
     [InlineData("""{ "firstAttributeOnSameLine": "true" }""")]
     [InlineData("""{ "attributeIndent": "column" }""")]
-    [InlineData("""{ "dialect": "wpf" }""")]
     [InlineData("""{ "exclude": "Generated" }""")]
     [InlineData("""{ "exclude": [ "" ] }""")]
     [InlineData("""{ "exclude": [ " " ] }""")]
@@ -76,6 +77,8 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "maxBlankLines": 1.5 }""")]
     [InlineData("""{ "collapseEmptyElements": "all" }""")]
     [InlineData("""{ "collapseEmptyElements": false }""")]
+    [InlineData("""{ "commentPadding": -1 }""")]
+    [InlineData("""{ "commentPadding": "1" }""")]
     public void InvalidExamplesAreRejected(string json)
     {
         Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);

@@ -14,6 +14,8 @@ public sealed class CliApplicationTests
 
     private const string Invalid = "<Grid>\n";
 
+    private const string InvalidConfigurationPath = "Sub/" + ConfigurationKeys.FileName;
+
     [Fact]
     public async Task CheckReturnsZeroWhenFormatted()
     {
@@ -122,7 +124,6 @@ public sealed class CliApplicationTests
         Assert.Equal("check", root.GetProperty("command").GetString());
         var file = root.GetProperty("files")[0];
         Assert.Equal("Views/MainPage.xaml", file.GetProperty("path").GetString());
-        Assert.Equal("xml", file.GetProperty("dialect").GetString());
         Assert.Equal("needs_formatting", file.GetProperty("status").GetString());
         Assert.StartsWith("sha256:", file.GetProperty("sourceTextHash").GetString(), StringComparison.Ordinal);
         var builder = new StringBuilder(Unformatted);
@@ -307,16 +308,15 @@ public sealed class CliApplicationTests
     }
 
     [Fact]
-    public async Task DialectOptionOverridesConfiguration()
+    public async Task UndeclaredPrefixesAreFormatted()
     {
         using var temp = new TempDirectory();
-        temp.Write("MainPage.xaml", "<ContentPage x:Name=\"Page\" />\n");
+        var path = temp.Write("MainPage.xaml", "<ContentPage x:Name=\"Page\"   Title=\"A\">\n    <controls:TagView/>\n</ContentPage>\n");
 
-        var xml = await CliRunner.RunAsync(temp.Path, "check");
-        var maui = await CliRunner.RunAsync(temp.Path, "check", "--dialect", "maui11");
+        var result = await CliRunner.RunAsync(temp.Path, "format", "--write");
 
-        Assert.Equal(2, xml.ExitCode);
-        Assert.Equal(0, maui.ExitCode);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("<ContentPage x:Name=\"Page\" Title=\"A\">\n    <controls:TagView />\n</ContentPage>\n", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -362,7 +362,7 @@ public sealed class CliApplicationTests
     [InlineData("format - --stdout --format text --stdin-filename MainPage.xaml")]
     [InlineData("check - --stdout --stdin-filename MainPage.xaml")]
     [InlineData("check --format xml")]
-    [InlineData("check --dialect wpf")]
+    [InlineData("check --dialect maui11")]
     [InlineData("unknown")]
     public async Task InvalidArgumentsReturnTwo(string arguments)
     {
@@ -439,7 +439,7 @@ public sealed class CliApplicationTests
         using var temp = new TempDirectory();
         temp.Write(ConfigurationKeys.FileName, "{\n  \"indentSize\": 2,\n  \"exclude\": [ \"Generated\" ]\n}\n");
 
-        var result = await CliRunner.RunAsync(temp.Path, "config", "show", "Generated/Page.xaml", "--dialect", "maui11", "--format", "json");
+        var result = await CliRunner.RunAsync(temp.Path, "config", "show", "Generated/Page.xaml", "--format", "json");
 
         Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(result.Output);
@@ -452,8 +452,6 @@ public sealed class CliApplicationTests
         Assert.Equal(2, values[ConfigurationKeys.IndentSize].GetProperty("line").GetInt32());
         Assert.Equal(2, values[ConfigurationKeys.IndentSize].GetProperty("value").GetInt32());
         Assert.Equal(["Generated"], values[ConfigurationKeys.Exclude].GetProperty("value").EnumerateArray().Select(static x => x.GetString()));
-        Assert.Equal("maui11", values[ConfigurationKeys.Dialect].GetProperty("value").GetString());
-        Assert.Equal("explicit", values[ConfigurationKeys.Dialect].GetProperty("origin").GetString());
         Assert.Equal("attributes", values[ConfigurationKeys.WrapMode].GetProperty("value").GetString());
         Assert.Equal("default", values[ConfigurationKeys.WrapMode].GetProperty("origin").GetString());
         Assert.True(values[ConfigurationKeys.IndentElements].GetProperty("value").GetBoolean());
@@ -473,6 +471,54 @@ public sealed class CliApplicationTests
         Assert.Contains("XAMLFORMAT200", result.Output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("check")]
+    [InlineData("format --write")]
+    [InlineData("format --dry-run --format diff")]
+    public async Task ConfigurationErrorIsReportedOnceWithDisplayPath(string arguments)
+    {
+        using var temp = new TempDirectory();
+        WriteInvalidConfiguration(temp);
+
+        var result = await CliRunner.RunAsync(temp.Path, arguments.Split(' '));
+
+        Assert.Equal(2, result.ExitCode);
+        var lines = (result.Output + result.Error).ReplaceLineEndings("\n").Split('\n');
+        var line = Assert.Single(lines, static x => x.Contains("XAMLFORMAT200", StringComparison.Ordinal));
+        Assert.StartsWith(InvalidConfigurationPath + "(2): error XAMLFORMAT200: ", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task JsonReportsConfigurationErrorWithDisplayPath()
+    {
+        using var temp = new TempDirectory();
+        WriteInvalidConfiguration(temp);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "--format", "json");
+
+        Assert.Equal(2, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var files = document.RootElement.GetProperty("files").EnumerateArray().ToList();
+        Assert.Equal(2, files.Count);
+        Assert.All(files, static x => Assert.Equal(InvalidConfigurationPath, x.GetProperty("diagnostics")[0].GetProperty("location").GetProperty("path").GetString()));
+    }
+
+    [Fact]
+    public async Task ConfigShowReportsConfigurationErrorWithDisplayPath()
+    {
+        using var temp = new TempDirectory();
+        WriteInvalidConfiguration(temp);
+
+        var text = await CliRunner.RunAsync(temp.Path, "config", "show", "Sub/A.xaml");
+        var json = await CliRunner.RunAsync(temp.Path, "config", "show", "Sub/A.xaml", "--format", "json");
+
+        Assert.Equal(2, text.ExitCode);
+        Assert.Contains(InvalidConfigurationPath + "(2): error XAMLFORMAT200: ", text.Output, StringComparison.Ordinal);
+        Assert.Equal(2, json.ExitCode);
+        using var document = JsonDocument.Parse(json.Output);
+        Assert.Equal(InvalidConfigurationPath, document.RootElement.GetProperty("diagnostics")[0].GetProperty("location").GetProperty("path").GetString());
+    }
+
     [Fact]
     public async Task VersionIsPrinted()
     {
@@ -482,5 +528,12 @@ public sealed class CliApplicationTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.DoesNotContain("+", result.Output, StringComparison.Ordinal);
+    }
+
+    private static void WriteInvalidConfiguration(TempDirectory temp)
+    {
+        temp.Write(InvalidConfigurationPath, "{\n  \"indentSize\": \"zero\"\n}\n");
+        temp.Write("Sub/A.xaml", Formatted);
+        temp.Write("Sub/B.xaml", Formatted);
     }
 }

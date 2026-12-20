@@ -8,6 +8,8 @@ public static class XamlScanner
 {
     public const int MaxDepth = 512;
 
+    public const string XamlNamespace = "http://schemas.microsoft.com/winfx/2009/xaml";
+
     public const string LegacyXamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private const int CancellationInterval = 1024;
@@ -36,18 +38,12 @@ public static class XamlScanner
 
     private const string CodeElement = "Code";
 
-    public static XamlScanResult Scan(string source, XamlDialect dialect, CancellationToken cancellationToken)
+    public static XamlScanResult Scan(string source, CancellationToken cancellationToken)
     {
         var tokens = new XamlToken[(source.AsSpan().Count('<') * 2) + 1];
         var count = 0;
         var attributes = new List<XamlAttributeToken>();
         var namespaces = new List<(string Prefix, string Uri)>();
-        if (dialect == XamlDialect.Maui11)
-        {
-            namespaces.Add((string.Empty, XamlValidator.MauiNamespace));
-            namespaces.Add(("x", XamlValidator.XamlNamespace));
-        }
-
         var elements = new Stack<(int NamespaceCount, bool IsProtected)>();
         var position = 0;
         while (position < source.Length)
@@ -204,11 +200,11 @@ public static class XamlScanner
             if (prefix.SequenceEqual(namespaces[i].Prefix))
             {
                 var uri = namespaces[i].Uri;
-                return (uri == XamlValidator.XamlNamespace) || (uri == LegacyXamlNamespace);
+                return (uri == XamlNamespace) || (uri == LegacyXamlNamespace);
             }
         }
 
-        return false;
+        return !prefix.IsEmpty;
     }
 
     private static XamlToken CreateDelimited(string source, int position, string start, string end, XamlTokenKind kind, bool isProtected)

@@ -6,7 +6,7 @@
 
 XAML formatter for Visual Studio 2026 and the command line.  
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.  
-Attribute values, text, comments, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes` and `firstLineAttributes`.
+Attribute values, text, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
 
 ```xml
 <!-- Before -->
@@ -69,7 +69,6 @@ format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 | `--dry-run` | Report changes without writing files |
 | `--stdout` | Write the formatted text to stdout. Requires `-` as the path |
 | `--format <text\|json\|diff\|sarif>` | Report format. `diff` is only available with `format --dry-run`, and `sarif` (SARIF 2.1.0) with `check` |
-| `--dialect <auto\|xml\|maui11\|avalonia>` | XAML dialect |
 | `--exclude <pattern>` | Glob pattern of paths to exclude |
 | `--stdin-filename <path>` | Path used for configuration when reading from stdin (`-`) |
 | `--output <path>` | Write the converted configuration to a new file (`config migrate`) |
@@ -90,7 +89,7 @@ JSON report schemas: [cli-result](https://github.com/usausa/vsext-format-xaml/bl
 ## Configuration
 
 `.format-xaml.json` ([schema](https://github.com/usausa/vsext-format-xaml/blob/main/schemas/format-xaml.schema.json)) is searched from the folder of the target file to the parent folders, and the first one is used.  
-Comments and trailing commas are allowed. The command-line options take precedence over the file.
+Comments and trailing commas are allowed.
 
 ```json
 {
@@ -119,7 +118,7 @@ Comments and trailing commas are allowed. The command-line options take preceden
   "closingBracketOnNewLine": false,
   "spaceBeforeClosingSlash": true,
   "collapseEmptyElements": "empty",
-  "dialect": "auto",
+  "commentPadding": 1,
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
 ```
@@ -151,10 +150,10 @@ Comments and trailing commas are allowed. The command-line options take preceden
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content |
-| `dialect` | `auto` | `auto`, `xml`, `maui11` (MAUI 11 implicit namespaces) or `avalonia` |
+| `commentPadding` | `null` | Number of spaces after `<!--` and before `-->` in single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
 
-Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed.
+Whitespace in text, comments (except `commentPadding`), CDATA, attribute values and `xml:space="preserve"` elements is not changed.
 Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `collapseEmptyElements` is `whitespace`. Avalonia passes it to type converters (e.g. `SolidColorBrush`), so `whitespace` can change the result.
 
 XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.
@@ -165,6 +164,6 @@ See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/ma
 
 - Files must be UTF-8 or UTF-16 with BOM. Files with a DTD are not formatted.
 - Up to 16M characters per file and an element depth of 512.
-- MAUI 11 implicit namespaces require `"dialect": "maui11"`. WPF and WinUI files are handled as generic XAML.
+- Undeclared namespace prefixes (e.g. MAUI 11 implicit namespaces) are not reported. WPF and WinUI files are handled as generic XAML.
 - The output is not compatible with XAML Styler.
 - Tested with Visual Studio 2026 18.12 (x64), .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.

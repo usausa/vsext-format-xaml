@@ -2,31 +2,19 @@ namespace BeaverKnife.FormatXaml.Core.Syntax;
 
 public sealed class XamlValidatorTests
 {
-    private const string ImplicitPage =
-        """
-        <ContentPage x:Class="Example.MainPage">
-            <Label Text="{ProductName}" />
-        </ContentPage>
-        """;
-
-    [Fact]
-    public void ImplicitNamespacesAreAcceptedInMaui11()
+    [Theory]
+    [InlineData("<ContentPage x:Class=\"Example.MainPage\">\n    <Label Text=\"{ProductName}\" />\n</ContentPage>")]
+    [InlineData("<ContentPage>\n    <controls:TagView x:DataType=\"Tag\" />\n</ContentPage>")]
+    [InlineData("<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" x:Class=\"Example.MainWindow\" />")]
+    [InlineData("<Label a:Tag=\"1\" b:Tag=\"2\" />")]
+    [InlineData("<Label x:Name=\"A\" xml:space=\"preserve\" />")]
+    public void UndeclaredPrefixesAreAccepted(string source)
     {
-        Assert.Null(XamlValidator.Validate(ImplicitPage, XamlDialect.Maui11));
+        Assert.Null(XamlValidator.Validate(source));
     }
 
     [Fact]
-    public void ImplicitNamespacesAreRejectedInXml()
-    {
-        var diagnostic = XamlValidator.Validate(ImplicitPage, XamlDialect.Xml);
-
-        Assert.NotNull(diagnostic);
-        Assert.Equal(1, diagnostic.Line);
-        Assert.Equal(14, diagnostic.Column);
-    }
-
-    [Fact]
-    public void ExplicitDeclarationsAreAcceptedInMaui11()
+    public void ExplicitDeclarationsAreAccepted()
     {
         const string source =
             """
@@ -37,11 +25,11 @@ public sealed class XamlValidatorTests
             </ContentPage>
             """;
 
-        Assert.Null(XamlValidator.Validate(source, XamlDialect.Maui11));
+        Assert.Null(XamlValidator.Validate(source));
     }
 
     [Fact]
-    public void RedefinedPrefixIsAcceptedInMaui11()
+    public void RedefinedPrefixIsAccepted()
     {
         const string source =
             """
@@ -50,24 +38,7 @@ public sealed class XamlValidatorTests
             </ContentPage>
             """;
 
-        Assert.Null(XamlValidator.Validate(source, XamlDialect.Maui11));
-    }
-
-    [Fact]
-    public void UndeclaredPrefixIsReportedAtOriginalPosition()
-    {
-        const string source =
-            """
-            <ContentPage x:Class="Example.MainPage">
-                <local:View />
-            </ContentPage>
-            """;
-
-        var diagnostic = XamlValidator.Validate(source, XamlDialect.Maui11);
-
-        Assert.NotNull(diagnostic);
-        Assert.Equal(2, diagnostic.Line);
-        Assert.Equal(6, diagnostic.Column);
+        Assert.Null(XamlValidator.Validate(source));
     }
 
     [Fact]
@@ -80,7 +51,7 @@ public sealed class XamlValidatorTests
             </ContentPage>
             """;
 
-        var diagnostic = XamlValidator.Validate(source, XamlDialect.Maui11);
+        var diagnostic = XamlValidator.Validate(source);
 
         Assert.NotNull(diagnostic);
         Assert.Equal(2, diagnostic.Line);
@@ -88,16 +59,31 @@ public sealed class XamlValidatorTests
     }
 
     [Fact]
-    public void DuplicateExpandedNameWithImplicitNamespaceIsReported()
+    public void DuplicateAttributeWithUndeclaredPrefixIsReportedAtOriginalPosition()
     {
         const string source =
             """
-            <ContentPage x:Class="Example.MainPage" xmlns:y="http://schemas.microsoft.com/winfx/2009/xaml">
-                <Label x:Name="A" y:Name="B" />
+            <ContentPage x:Class="Example.MainPage">
+                <Label x:Name="A" x:Name="B" />
             </ContentPage>
             """;
 
-        Assert.NotNull(XamlValidator.Validate(source, XamlDialect.Maui11));
+        var diagnostic = XamlValidator.Validate(source);
+
+        Assert.NotNull(diagnostic);
+        Assert.Equal(2, diagnostic.Line);
+        Assert.Equal(23, diagnostic.Column);
+    }
+
+    [Theory]
+    [InlineData("<x:Code></y:Code>")]
+    [InlineData("<a:b:c />")]
+    [InlineData("<Grid xmlns:a=\"\" a:Tag=\"1\" />")]
+    [InlineData("<Label Text=\"a && b\" />")]
+    [InlineData("<Label Text=\"a < b\" />")]
+    public void InvalidXmlIsRejected(string source)
+    {
+        Assert.NotNull(XamlValidator.Validate(source));
     }
 
     [Fact]
@@ -109,6 +95,6 @@ public sealed class XamlValidatorTests
             <ContentPage x:Class="Example.MainPage" />
             """;
 
-        Assert.NotNull(XamlValidator.Validate(source, XamlDialect.Maui11));
+        Assert.NotNull(XamlValidator.Validate(source));
     }
 }

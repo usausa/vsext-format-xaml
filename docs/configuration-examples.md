@@ -12,7 +12,7 @@ Results of formatting the following input with each `.format-xaml.json` setting.
 ```
 
 A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>`.  
-Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed.
+Attribute values, line breaks in attribute values, text, comments (except `commentPadding`) and `xml:space="preserve"` elements are not changed.
 
 ## Default
 
@@ -324,3 +324,21 @@ Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attr
 `"whitespace"` also changes the second `Grid`, and `"none"` keeps end tags. Avalonia passes whitespace-only content to type converters (`<SolidColorBrush> </SolidColorBrush>` calls `SolidColorBrush.Parse(" ")`), so `"whitespace"` can change the result in Avalonia.
 
 Elements that contain comments, CDATA, processing instructions or character references, and elements in `xml:space="preserve"`, are not changed.
+
+## commentPadding
+
+`1` puts one space after `<!--` and before `-->` in single-line comments. `null` keeps comments.
+
+```xml
+<!--Save-->
+<!--   Cancel   -->
+<!--<Button Content="Old" />-->
+```
+
+```xml
+<!-- Save -->
+<!-- Cancel -->
+<!--<Button Content="Old" />-->
+```
+
+Multi-line comments, comments that contain both `<` and `>`, and `#region` or `#endregion` comments are not changed. With `0`, comments that end with `-` are not changed.

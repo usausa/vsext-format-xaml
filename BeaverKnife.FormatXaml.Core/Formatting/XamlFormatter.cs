@@ -14,10 +14,9 @@ public static class XamlFormatter
 
     private const string EmptyElementClose = "/>";
 
-    private const int MaxStackAttributes = 32;
+    private const string CommentEnd = "-->";
 
-    private const string DialectRequiredMessage =
-        "Undeclared namespace prefix. Set \"dialect\": \"maui11\" in .format-xaml.json or '--dialect maui11' for MAUI 11 implicit namespaces.";
+    private const int MaxStackAttributes = 32;
 
     public static FormatResult Format(string source, FormatterOptions options, CancellationToken cancellationToken)
     {
@@ -30,13 +29,13 @@ public static class XamlFormatter
             return Fail(FormatStatus.LimitExceeded, new Diagnostic(DiagnosticCodes.LimitExceeded, DiagnosticSeverity.Error, message, null, null, null, null));
         }
 
-        var diagnostic = Validate(source, options.Dialect);
+        var diagnostic = XamlValidator.Validate(source);
         if (diagnostic is not null)
         {
             return Fail(diagnostic.Code == DiagnosticCodes.UnsupportedInput ? FormatStatus.UnsupportedInput : FormatStatus.InvalidInput, diagnostic);
         }
 
-        var scan = XamlScanner.Scan(source, options.Dialect, cancellationToken);
+        var scan = XamlScanner.Scan(source, cancellationToken);
         if (scan.Diagnostic is not null)
         {
             return Fail(FormatStatus.LimitExceeded, scan.Diagnostic);
@@ -44,7 +43,7 @@ public static class XamlFormatter
 
         var tokens = scan.Tokens.Span;
         var edits = TagLayout.CreateEdits(source, tokens, options, cancellationToken);
-        if (!IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, options.Dialect, cancellationToken))
+        if (!IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, cancellationToken))
         {
             return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
         }
@@ -70,6 +69,11 @@ public static class XamlFormatter
         if (options.MaxBlankLines is { } maxBlankLines)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(maxBlankLines, nameof(options));
+        }
+
+        if (options.CommentPadding is { } commentPadding)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(commentPadding, nameof(options));
         }
 
         if (!IsValidElementNames(options.NoWrapElements))
@@ -108,7 +112,7 @@ public static class XamlFormatter
     private static bool IsValidElementNames(IReadOnlyList<string> names) =>
         (names.Count <= XamlNames.MaxElementNames) && names.All(XamlNames.IsValidElementName);
 
-    internal static bool IsSafe(string source, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<XamlToken> tokens, XamlDialect dialect, CancellationToken cancellationToken)
+    internal static bool IsSafe(string source, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<XamlToken> tokens, CancellationToken cancellationToken)
     {
         if (!TextEdits.IsValid(source, edits))
         {
@@ -122,6 +126,11 @@ public static class XamlFormatter
         {
             if (IsWhitespace(source.AsSpan(edit.Offset, edit.Length)) && IsWhitespace(edit.Replacement))
             {
+                if ((edit.Replacement.Length == 0) && IsAfterHyphenBeforeCommentEnd(source, edit.Offset, edit.Offset + edit.Length))
+                {
+                    return false;
+                }
+
                 continue;
             }
 
@@ -157,8 +166,11 @@ public static class XamlFormatter
             rescan = true;
         }
 
-        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, dialect, cancellationToken);
+        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, cancellationToken);
     }
+
+    private static bool IsAfterHyphenBeforeCommentEnd(string source, int offset, int end) =>
+        (offset > 0) && (source[offset - 1] == '-') && source.AsSpan(end).StartsWith(CommentEnd, StringComparison.Ordinal);
 
     private static Dictionary<int, int> GetAttributeRegions(ReadOnlySpan<XamlToken> tokens)
     {
@@ -195,9 +207,9 @@ public static class XamlFormatter
         return regions;
     }
 
-    private static bool IsEquivalent(string source, string output, ReadOnlySpan<XamlToken> tokens, XamlDialect dialect, CancellationToken cancellationToken)
+    private static bool IsEquivalent(string source, string output, ReadOnlySpan<XamlToken> tokens, CancellationToken cancellationToken)
     {
-        var scan = XamlScanner.Scan(output, dialect, cancellationToken);
+        var scan = XamlScanner.Scan(output, cancellationToken);
         if (scan.Diagnostic is not null)
         {
             return false;
@@ -320,20 +332,6 @@ public static class XamlFormatter
     private static ReadOnlySpan<char> GetText(string text, TextRange range) => text.AsSpan(range.Offset, range.Length);
 
     private static bool IsWhitespace(ReadOnlySpan<char> text) => XmlWhitespace.IsWhitespace(text);
-
-    private static Diagnostic? Validate(string source, XamlDialect dialect)
-    {
-        var diagnostic = XamlValidator.Validate(source, dialect);
-        if ((diagnostic is not null) &&
-            (dialect == XamlDialect.Auto) &&
-            (diagnostic.Code == DiagnosticCodes.InvalidStructure) &&
-            (XamlValidator.Validate(source, XamlDialect.Maui11) is null))
-        {
-            return diagnostic with { Code = DiagnosticCodes.DialectRequired, Message = DialectRequiredMessage };
-        }
-
-        return diagnostic;
-    }
 
     private static FormatResult Fail(FormatStatus status, Diagnostic diagnostic) => new(status, [], [diagnostic]);
 }

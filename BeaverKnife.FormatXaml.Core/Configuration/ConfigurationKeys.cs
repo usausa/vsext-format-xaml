@@ -56,7 +56,7 @@ public static class ConfigurationKeys
 
     public const string CollapseEmptyElements = "collapseEmptyElements";
 
-    public const string Dialect = "dialect";
+    public const string CommentPadding = "commentPadding";
 
     public const string Exclude = "exclude";
 
@@ -87,6 +87,6 @@ public static class ConfigurationKeys
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
         CollapseEmptyElements,
-        Dialect
+        CommentPadding
     ];
 }

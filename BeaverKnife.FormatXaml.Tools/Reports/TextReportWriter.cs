@@ -10,6 +10,7 @@ internal static class TextReportWriter
 {
     public static void Write(TextWriter writer, CliResult result)
     {
+        var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in result.Files)
         {
             switch (file.Status)
@@ -21,12 +22,12 @@ internal static class TextReportWriter
                     writer.WriteLine(file.Path + ": formatted");
                     break;
                 case FileStatus.Error:
-                    WriteDiagnostics(writer, file.Diagnostics, file.Path);
+                    WriteDiagnostics(writer, file.Diagnostics, file.Path, written);
                     break;
             }
         }
 
-        WriteDiagnostics(writer, result.Diagnostics, null);
+        WriteDiagnostics(writer, result.Diagnostics, null, written);
         writer.WriteLine(String.Format(
             CultureInfo.InvariantCulture,
             "{0} files: {1} unchanged, {2} need formatting, {3} formatted, {4} errors",
@@ -39,12 +40,13 @@ internal static class TextReportWriter
 
     public static void WriteErrors(TextWriter writer, CliResult result)
     {
+        var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var file in result.Files.Where(static x => x.Status == FileStatus.Error))
         {
-            WriteDiagnostics(writer, file.Diagnostics, file.Path);
+            WriteDiagnostics(writer, file.Diagnostics, file.Path, written);
         }
 
-        WriteDiagnostics(writer, result.Diagnostics, null);
+        WriteDiagnostics(writer, result.Diagnostics, null, written);
     }
 
     public static void WriteConfiguration(TextWriter writer, ResolvedConfiguration? configuration, IReadOnlyList<Diagnostic> diagnostics)
@@ -54,12 +56,9 @@ internal static class TextReportWriter
             writer.WriteLine("configuration = " + (configuration.ConfigurationPath ?? "(none)"));
             foreach (var value in configuration.Values)
             {
-                var source = value.Origin switch
-                {
-                    OptionOrigin.File => String.Format(CultureInfo.InvariantCulture, "file {0}:{1}", value.Path, value.Line),
-                    OptionOrigin.Explicit => "explicit",
-                    _ => "default"
-                };
+                var source = value.Origin == OptionOrigin.File
+                    ? String.Format(CultureInfo.InvariantCulture, "file {0}:{1}", value.Path, value.Line)
+                    : "default";
                 writer.WriteLine(value.Key + " = " + value.Value + " (" + source + ")");
             }
 
@@ -100,7 +99,10 @@ internal static class TextReportWriter
         }
     }
 
-    public static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path)
+    public static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path) =>
+        WriteDiagnostics(writer, diagnostics, path, null);
+
+    private static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path, HashSet<string>? written)
     {
         foreach (var diagnostic in diagnostics)
         {
@@ -110,7 +112,11 @@ internal static class TextReportWriter
                     ? FormatLocation(path, diagnostic.Line, diagnostic.Column)
                     : null;
             var severity = JsonReportWriter.ToName(diagnostic.Severity);
-            writer.WriteLine((location is null ? string.Empty : location + ": ") + severity + " " + diagnostic.Code + ": " + diagnostic.Message);
+            var line = (location is null ? string.Empty : location + ": ") + severity + " " + diagnostic.Code + ": " + diagnostic.Message;
+            if ((written is null) || written.Add(line))
+            {
+                writer.WriteLine(line);
+            }
         }
     }
 

@@ -1,0 +1,4 @@
+<ContentPage x:Class="Sample.TagsPage" x:DataType="local:TagsViewModel" Title="Tags">
+    <controls:TagView Tags="{Binding Tags}" SelectedTag="{Binding Selected}"/>
+    <controls:TagEditor   x:Name="Editor"/>
+</ContentPage>

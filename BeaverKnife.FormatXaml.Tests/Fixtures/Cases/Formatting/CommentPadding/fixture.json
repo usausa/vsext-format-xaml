@@ -1,5 +1,5 @@
 {
   "options": {
-    "dialect": "maui11"
+    "commentPadding": 1
   }
 }

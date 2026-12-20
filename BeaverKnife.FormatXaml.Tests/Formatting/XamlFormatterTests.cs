@@ -6,12 +6,10 @@ using BeaverKnife.FormatXaml.Core.Syntax;
 
 public sealed class XamlFormatterTests
 {
-    private static readonly FormatterOptions Maui11Options = FormatterOptions.Default with { Dialect = XamlDialect.Maui11 };
-
     [Fact]
     public void ValidInputSucceedsWithoutEdits()
     {
-        var result = XamlFormatter.Format("<ContentPage x:Class=\"Example.MainPage\" />", Maui11Options, CancellationToken.None);
+        var result = XamlFormatter.Format("<ContentPage x:Class=\"Example.MainPage\" />", FormatterOptions.Default, CancellationToken.None);
 
         Assert.Equal(FormatStatus.Success, result.Status);
         Assert.Empty(result.Edits);
@@ -23,7 +21,7 @@ public sealed class XamlFormatterTests
     {
         const string source = "<ContentPage>\r\n  <Label>\r\n</ContentPage>";
 
-        var result = XamlFormatter.Format(source, Maui11Options, CancellationToken.None);
+        var result = XamlFormatter.Format(source, FormatterOptions.Default, CancellationToken.None);
 
         Assert.Equal(FormatStatus.InvalidInput, result.Status);
         Assert.Empty(result.Edits);
@@ -60,25 +58,29 @@ public sealed class XamlFormatterTests
         Assert.Throws<OperationCanceledException>(() => XamlFormatter.Format("<Grid />", FormatterOptions.Default, cts.Token));
     }
 
-    [Fact]
-    public void ImplicitNamespacesWithAutoDialectRequireDialect()
+    [Theory]
+    [InlineData("<ContentPage x:Class=\"A.MainPage\"   Title=\"T\" />", "<ContentPage x:Class=\"A.MainPage\" Title=\"T\" />")]
+    [InlineData("<Grid><controls:TagView x:DataType=\"Tag\"/></Grid>", "<Grid>\n    <controls:TagView x:DataType=\"Tag\" />\n</Grid>")]
+    [InlineData("<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" x:Class=\"A.MainWindow\"  Title=\"T\" />", "<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n        x:Class=\"A.MainWindow\"\n        Title=\"T\" />")]
+    public void UndeclaredPrefixesAreFormatted(string source, string expected)
     {
-        const string source = "<ContentPage x:Class=\"Example.MainPage\" />";
+        var result = XamlFormatter.Format(source, FormatterOptions.Default, CancellationToken.None);
 
+        Assert.Equal(FormatStatus.Success, result.Status);
+        Assert.Equal(expected, TextEdits.Apply(source, result.Edits));
+    }
+
+    [Theory]
+    [InlineData("<Label x:Name=\"A\" x:Name=\"B\" />")]
+    [InlineData("<x:Code></y:Code>")]
+    [InlineData("<a:b:c />")]
+    [InlineData("<Grid xmlns:a=\"\" a:Tag=\"1\" />")]
+    [InlineData("<Label Text=\"a && b\" />")]
+    public void InvalidXmlWithUndeclaredPrefixesIsInvalidStructure(string source)
+    {
         var result = XamlFormatter.Format(source, FormatterOptions.Default, CancellationToken.None);
 
         Assert.Equal(FormatStatus.InvalidInput, result.Status);
-        var diagnostic = Assert.Single(result.Diagnostics);
-        Assert.Equal(DiagnosticCodes.DialectRequired, diagnostic.Code);
-        Assert.Contains("maui11", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(1, diagnostic.Line);
-    }
-
-    [Fact]
-    public void UndeclaredPrefixWithAutoDialectIsInvalidStructure()
-    {
-        var result = XamlFormatter.Format("<Grid local:Tag=\"a\" />", FormatterOptions.Default, CancellationToken.None);
-
         Assert.Equal(DiagnosticCodes.InvalidStructure, Assert.Single(result.Diagnostics).Code);
     }
 

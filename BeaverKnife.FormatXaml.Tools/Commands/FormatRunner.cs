@@ -21,13 +21,12 @@ internal sealed class FormatRunner
     {
         var files = new List<FileResult>();
         var diagnostics = new List<Diagnostic>();
-        var overrides = CreateOverrides(request.Dialect);
         try
         {
             if (request.StdinFileName is not null)
             {
                 var fullPath = Path.GetFullPath(request.StdinFileName, environment.CurrentDirectory);
-                var configuration = OptionsResolver.Resolve(fullPath, overrides);
+                var configuration = OptionsResolver.Resolve(fullPath);
                 var output = request.Output == FormatOutput.StandardOutput ? FormatOutput.StandardOutput : FormatOutput.Report;
                 if (configuration.IsExcluded)
                 {
@@ -35,7 +34,7 @@ internal sealed class FormatRunner
                     if (output == FormatOutput.StandardOutput)
                     {
                         var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
-                        files.Add(new FileResult(path, null, FileStatus.Unchanged, null, [], []) { Content = environment.ReadStandardInput() });
+                        files.Add(new FileResult(path, FileStatus.Unchanged, null, [], []) { Content = environment.ReadStandardInput() });
                     }
                 }
                 else
@@ -54,7 +53,7 @@ internal sealed class FormatRunner
                 foreach (var path in discovery.Discover(request.Paths, diagnostics))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var configuration = OptionsResolver.Resolve(path, overrides);
+                    var configuration = OptionsResolver.Resolve(path);
                     if (configuration.IsExcluded)
                     {
                         if (explicitFiles.Contains(path))
@@ -97,9 +96,6 @@ internal sealed class FormatRunner
         return (result.Command == CommandNames.Check) && (result.Count(FileStatus.NeedsFormatting) > 0) ? ExitCodes.Differences : ExitCodes.Success;
     }
 
-    private static Dictionary<string, string>? CreateOverrides(string? dialect) =>
-        dialect is null ? null : new Dictionary<string, string> { [ConfigurationKeys.Dialect] = dialect };
-
     private Diagnostic CreateExcluded(string fullPath, ResolvedConfiguration configuration)
     {
         var configurationPath = PathDisplay.ToDisplay(configuration.ConfigurationPath!, environment.CurrentDirectory);
@@ -119,7 +115,7 @@ internal sealed class FormatRunner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             var diagnostic = new Diagnostic(DiagnosticCodes.IoError, DiagnosticSeverity.Error, ex.Message, null, null, null, null);
-            return CreateError(fullPath, null, null, [diagnostic]);
+            return CreateError(fullPath, null, [diagnostic]);
         }
 
         return Process(fullPath, bytes, configuration, output, includeTextHash, cancellationToken);
@@ -130,46 +126,46 @@ internal sealed class FormatRunner
         var document = SourceDocument.Decode(bytes, out var encodingDiagnostic);
         if (encodingDiagnostic is not null)
         {
-            return CreateError(fullPath, null, null, [encodingDiagnostic]);
+            return CreateError(fullPath, null, [encodingDiagnostic]);
         }
 
         var hash = includeTextHash ? document.TextHash : null;
 
         if (configuration.Options is not { } options)
         {
-            return CreateError(fullPath, null, hash, configuration.Diagnostics);
+            return CreateError(fullPath, hash, configuration.Diagnostics);
         }
 
         var result = XamlFormatter.Format(document.Text, options, cancellationToken);
         if (result.Status != FormatStatus.Success)
         {
-            return CreateError(fullPath, options.Dialect, hash, result.Diagnostics);
+            return CreateError(fullPath, hash, result.Diagnostics);
         }
 
         var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
         if (result.Edits.Count == 0)
         {
-            var unchanged = new FileResult(path, options.Dialect, FileStatus.Unchanged, hash, [], []);
+            var unchanged = new FileResult(path, FileStatus.Unchanged, hash, [], []);
             return output == FormatOutput.StandardOutput ? unchanged with { Content = bytes } : unchanged;
         }
 
         if (output == FormatOutput.Report)
         {
-            return new FileResult(path, options.Dialect, FileStatus.NeedsFormatting, hash, [], result.Edits) { Source = document.Text, SourceHasUtf8Bom = document.HasUtf8Bom };
+            return new FileResult(path, FileStatus.NeedsFormatting, hash, [], result.Edits) { Source = document.Text, SourceHasUtf8Bom = document.HasUtf8Bom };
         }
 
         var content = document.Encode(TextEdits.Apply(document.Text, result.Edits));
         if (output == FormatOutput.StandardOutput)
         {
-            return new FileResult(path, options.Dialect, FileStatus.Formatted, hash, [], result.Edits) { Content = content };
+            return new FileResult(path, FileStatus.Formatted, hash, [], result.Edits) { Content = content };
         }
 
         var writeDiagnostic = SafeFileWriter.Write(fullPath, document.Bytes, content);
         return writeDiagnostic is null
-            ? new FileResult(path, options.Dialect, FileStatus.Formatted, hash, [], result.Edits)
-            : CreateError(fullPath, options.Dialect, hash, [writeDiagnostic]);
+            ? new FileResult(path, FileStatus.Formatted, hash, [], result.Edits)
+            : CreateError(fullPath, hash, [writeDiagnostic]);
     }
 
-    private FileResult CreateError(string fullPath, Core.Syntax.XamlDialect? dialect, string? hash, IReadOnlyList<Diagnostic> diagnostics) =>
-        new(PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory), dialect, FileStatus.Error, hash, diagnostics, []);
+    private FileResult CreateError(string fullPath, string? hash, IReadOnlyList<Diagnostic> diagnostics) =>
+        new(PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory), FileStatus.Error, hash, PathDisplay.ToDisplay(diagnostics, environment.CurrentDirectory), []);
 }

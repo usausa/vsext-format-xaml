@@ -12,8 +12,6 @@ public static class DiagnosticCodes
 
     public const string UnsupportedEncoding = "XAMLFORMAT103";
 
-    public const string DialectRequired = "XAMLFORMAT104";
-
     public const string InvalidConfiguration = "XAMLFORMAT200";
 
     public const string IoError = "XAMLFORMAT300";

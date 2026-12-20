@@ -7,7 +7,6 @@ using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
-using BeaverKnife.FormatXaml.Core.Syntax;
 using BeaverKnife.FormatXaml.Tools.Migration;
 
 internal static class JsonReportWriter
@@ -113,13 +112,6 @@ internal static class JsonReportWriter
         _ => "unknown"
     };
 
-    public static string ToName(XamlDialect dialect) => dialect switch
-    {
-        XamlDialect.Maui11 => "maui11",
-        XamlDialect.Avalonia => "avalonia",
-        _ => "xml"
-    };
-
     public static string Build(Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -144,7 +136,6 @@ internal static class JsonReportWriter
     {
         json.WriteStartObject();
         json.WriteString("path", file.Path);
-        WriteNullableString(json, "dialect", file.Dialect is { } dialect ? ToName(dialect) : null);
         json.WriteString("status", ToName(file.Status));
         WriteNullableString(json, "sourceTextHash", file.SourceTextHash);
         WriteDiagnostics(json, file.Diagnostics);
@@ -258,10 +249,5 @@ internal static class JsonReportWriter
         _ => "error"
     };
 
-    private static string ToName(OptionOrigin origin) => origin switch
-    {
-        OptionOrigin.File => "file",
-        OptionOrigin.Explicit => "explicit",
-        _ => "default"
-    };
+    private static string ToName(OptionOrigin origin) => origin == OptionOrigin.File ? "file" : "default";
 }

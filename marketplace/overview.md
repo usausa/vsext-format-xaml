@@ -2,7 +2,7 @@
 
 XAML formatter for Visual Studio 2026.
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.
-Attribute values, text, comments, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes` and `firstLineAttributes`.
+Attribute values, text, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
 
 ```xml
 <!-- Before -->

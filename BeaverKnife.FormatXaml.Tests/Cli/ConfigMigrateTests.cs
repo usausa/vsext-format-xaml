@@ -157,6 +157,25 @@ public sealed class ConfigMigrateTests
         Assert.Equal("approximate", item.GetProperty("status").GetString());
     }
 
+    [Theory]
+    [InlineData("{ \"CommentPadding\": 1 }", 1)]
+    [InlineData("{ \"CommentPadding\": -1 }", 0)]
+    [InlineData("{}", 2)]
+    public async Task CommentPaddingIsConverted(string settings, int expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, settings);
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(expected, root.GetProperty("configuration").GetProperty(ConfigurationKeys.CommentPadding).GetInt32());
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "CommentPadding");
+        Assert.Equal("approximate", item.GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task FirstLineAttributesAreConverted()
     {

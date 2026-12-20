@@ -1,16 +1,15 @@
 namespace BeaverKnife.FormatXaml.Core.Syntax;
 
+using System.Runtime.InteropServices;
 using System.Xml;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 
 public static class XamlValidator
 {
-    public const string MauiNamespace = "http://schemas.microsoft.com/dotnet/2021/maui";
-
-    public const string XamlNamespace = "http://schemas.microsoft.com/winfx/2009/xaml";
-
     private const string DocumentTypeDeclaration = "<!DOCTYPE";
+
+    private const string UndeclaredNamespace = "urn:format-xaml:undeclared:";
 
     private static readonly XmlReaderSettings Settings = new()
     {
@@ -19,17 +18,10 @@ public static class XamlValidator
         CheckCharacters = true
     };
 
-    public static Diagnostic? Validate(string source, XamlDialect dialect)
+    public static Diagnostic? Validate(string source)
     {
         var nameTable = new NameTable();
-        var namespaceManager = new XmlNamespaceManager(nameTable);
-        if (dialect == XamlDialect.Maui11)
-        {
-            namespaceManager.AddNamespace(string.Empty, MauiNamespace);
-            namespaceManager.AddNamespace("x", XamlNamespace);
-        }
-
-        var context = new XmlParserContext(nameTable, namespaceManager, null, XmlSpace.None);
+        var context = new XmlParserContext(nameTable, new LenientNamespaceManager(nameTable), null, XmlSpace.None);
         using var reader = XmlReader.Create(new StringReader(source), Settings, context);
         try
         {
@@ -55,6 +47,28 @@ public static class XamlValidator
 
             var offset = TextPosition.ToOffset(source, ex.LineNumber, ex.LinePosition);
             return new Diagnostic(DiagnosticCodes.InvalidStructure, DiagnosticSeverity.Error, ex.Message, ex.LineNumber, ex.LinePosition, offset, null);
+        }
+    }
+
+    private sealed class LenientNamespaceManager(XmlNameTable nameTable) : XmlNamespaceManager(nameTable)
+    {
+        private Dictionary<string, string>? undeclared;
+
+        public override string? LookupNamespace(string prefix)
+        {
+            if (base.LookupNamespace(prefix) is { } uri)
+            {
+                return uri;
+            }
+
+            undeclared ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            ref var placeholder = ref CollectionsMarshal.GetValueRefOrAddDefault(undeclared, prefix, out var exists);
+            if (!exists)
+            {
+                placeholder = NameTable!.Add(UndeclaredNamespace + prefix);
+            }
+
+            return placeholder;
         }
     }
 }
