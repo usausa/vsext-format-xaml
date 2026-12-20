@@ -27,6 +27,19 @@ public sealed class CliResultSchemaTests
         SchemaValidator.AssertValid(SchemaValidator.CliResult, result.Output);
     }
 
+    [Fact]
+    public async Task EncodingChangeMatchesSchema()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "encoding": "utf-8-bom" }""");
+        temp.Write("A.xaml", Formatted);
+        temp.Write("B.xaml", "<Grid>\n");
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "--format", "json");
+
+        SchemaValidator.AssertValid(SchemaValidator.CliResult, result.Output);
+    }
+
     [Theory]
     [InlineData("MainPage.xaml")]
     [InlineData("Generated/Page.xaml")]
@@ -46,6 +59,10 @@ public sealed class CliResultSchemaTests
     [InlineData("files/0/status", "\"unchanged\"")]
     [InlineData("files/0/sourceTextHash", "\"sha256:0\"")]
     [InlineData("files/0/edits/0/offset", "-1")]
+    [InlineData("files/0/sourceEncoding", null)]
+    [InlineData("files/0/outputEncoding", "\"utf-16\"")]
+    [InlineData("files/0/outputEncoding", "null")]
+    [InlineData("files/1/outputEncoding", "\"utf-8\"")]
     [InlineData("files/1/diagnostics/0/code", "\"XAML100\"")]
     [InlineData("files/1/diagnostics/0/line", "0")]
     public async Task InvalidOutputIsRejected(string location, string? value)

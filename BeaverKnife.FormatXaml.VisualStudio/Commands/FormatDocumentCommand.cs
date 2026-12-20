@@ -38,6 +38,7 @@ public sealed class FormatDocumentCommand : Command
     public override CommandConfiguration CommandConfiguration => new("%BeaverKnife.FormatXaml.VisualStudio.Commands.FormatDocumentCommand.DisplayName%")
     {
         Placements = [CommandPlacement.KnownPlacements.ToolsMenu],
+        Shortcuts = [new CommandShortcutConfiguration(ModifierKey.Control, Key.K, ModifierKey.Control, Key.D2)],
         EnabledWhen = ActivationConstraint.Or(
             ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveEditorFileName, DocumentFormatter.FileNamePattern),
             ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, DocumentFormatter.FileNamePattern))

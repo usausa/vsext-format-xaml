@@ -176,6 +176,26 @@ public sealed class ConfigMigrateTests
         Assert.Equal("approximate", item.GetProperty("status").GetString());
     }
 
+    [Theory]
+    [InlineData("{}", "default", "converted")]
+    [InlineData("{ \"RootElementLineBreakRule\": \"Always\" }", "always", "converted")]
+    [InlineData("{ \"RootElementLineBreakRule\": 1, \"MaxAttributesPerLine\": 0 }", "always", "approximate")]
+    [InlineData("{ \"RootElementLineBreakRule\": 2 }", "never", "converted")]
+    public async Task RootElementLineBreakRuleIsConverted(string settings, string expected, string status)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, settings);
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(expected, root.GetProperty("configuration").GetProperty(ConfigurationKeys.RootElementWrap).GetString());
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "RootElementLineBreakRule");
+        Assert.Equal(status, item.GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task FirstLineAttributesAreConverted()
     {

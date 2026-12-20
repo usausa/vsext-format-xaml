@@ -44,6 +44,8 @@ public sealed record FormatterOptions
 
     public IReadOnlyList<string> NoWrapElements { get; init; } = [];
 
+    public RootElementWrap RootElementWrap { get; init; }
+
     public bool SeparateMarkupExtensions { get; init; }
 
     public bool SeparateAttributeGroups { get; init; }
@@ -65,6 +67,12 @@ public sealed record FormatterOptions
     public CollapseEmptyElements CollapseEmptyElements { get; init; } = CollapseEmptyElements.Empty;
 
     public int? CommentPadding { get; init; }
+
+    public EndOfLine? EndOfLine { get; init; }
+
+    public FileEncoding? Encoding { get; init; }
+
+    public bool? InsertFinalNewline { get; init; }
 
     public IndentStyle IndentStyle { get; init; } = IndentStyle.Space;
 

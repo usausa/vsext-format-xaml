@@ -14,6 +14,8 @@ public static class XamlFormatter
 
     private const string EmptyElementClose = "/>";
 
+    private const string CommentStart = "<!--";
+
     private const string CommentEnd = "-->";
 
     private const int MaxStackAttributes = 32;
@@ -42,8 +44,16 @@ public static class XamlFormatter
         }
 
         var tokens = scan.Tokens.Span;
-        var edits = TagLayout.CreateEdits(source, tokens, options, cancellationToken);
-        if (!IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, cancellationToken))
+        var lineBreak = LineBreak.Select(source, options.EndOfLine);
+        var edits = TagLayout.CreateEdits(source, tokens, options, lineBreak, cancellationToken);
+        if (options.InsertFinalNewline is { } insertFinalNewline)
+        {
+            LineBreak.AddFinalEdit(source, tokens, insertFinalNewline, options.EndOfLine is null, lineBreak, edits);
+        }
+
+        var converted = options.EndOfLine is not null ? LineBreak.Convert(source, edits, lineBreak, cancellationToken) : null;
+        edits = converted ?? edits;
+        if (!IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, options, converted is not null, cancellationToken))
         {
             return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
         }
@@ -112,18 +122,30 @@ public static class XamlFormatter
     private static bool IsValidElementNames(IReadOnlyList<string> names) =>
         (names.Count <= XamlNames.MaxElementNames) && names.All(XamlNames.IsValidElementName);
 
-    internal static bool IsSafe(string source, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<XamlToken> tokens, CancellationToken cancellationToken)
+    internal static bool IsSafe(string source, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, bool lineBreaksConverted, CancellationToken cancellationToken)
     {
         if (!TextEdits.IsValid(source, edits))
         {
             return false;
         }
 
+        var lineBreak = LineBreak.Get(options.EndOfLine);
         Dictionary<int, int>? regions = null;
         Dictionary<int, int>? collapses = null;
-        var rescan = false;
+        var rescan = lineBreaksConverted;
+        string? checkedReplacement = null;
         foreach (ref readonly var edit in edits)
         {
+            if ((lineBreak is not null) && !ReferenceEquals(edit.Replacement, checkedReplacement))
+            {
+                if (LineBreak.IndexOfOther(edit.Replacement, lineBreak, out _) >= 0)
+                {
+                    return false;
+                }
+
+                checkedReplacement = edit.Replacement;
+            }
+
             if (IsWhitespace(source.AsSpan(edit.Offset, edit.Length)) && IsWhitespace(edit.Replacement))
             {
                 if ((edit.Replacement.Length == 0) && IsAfterHyphenBeforeCommentEnd(source, edit.Offset, edit.Offset + edit.Length))
@@ -166,7 +188,7 @@ public static class XamlFormatter
             rescan = true;
         }
 
-        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, cancellationToken);
+        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, new Comparison(lineBreaksConverted, options.CommentPadding is not null), cancellationToken);
     }
 
     private static bool IsAfterHyphenBeforeCommentEnd(string source, int offset, int end) =>
@@ -207,7 +229,7 @@ public static class XamlFormatter
         return regions;
     }
 
-    private static bool IsEquivalent(string source, string output, ReadOnlySpan<XamlToken> tokens, CancellationToken cancellationToken)
+    private static bool IsEquivalent(string source, string output, ReadOnlySpan<XamlToken> tokens, Comparison comparison, CancellationToken cancellationToken)
     {
         var scan = XamlScanner.Scan(output, cancellationToken);
         if (scan.Diagnostic is not null)
@@ -236,7 +258,15 @@ public static class XamlFormatter
 
             if (before.Kind != XamlTokenKind.StartTag)
             {
-                if (!GetText(source, before.Range).SequenceEqual(GetText(output, after.Range)))
+                var beforeText = GetText(source, before.Range);
+                var afterText = GetText(output, after.Range);
+                if (comparison.IgnoreCommentPadding && (before.Kind == XamlTokenKind.Comment) && !before.IsProtected)
+                {
+                    beforeText = GetCommentBody(beforeText);
+                    afterText = GetCommentBody(afterText);
+                }
+
+                if (!AreEqual(beforeText, afterText, comparison.IgnoreLineBreaks))
                 {
                     return false;
                 }
@@ -247,7 +277,7 @@ public static class XamlFormatter
             var collapsed = !before.IsEmptyElement && after.IsEmptyElement;
             if (((before.IsEmptyElement != after.IsEmptyElement) && !collapsed) ||
                 !source.AsSpan(before.Range.Offset, before.Name.End - before.Range.Offset).SequenceEqual(output.AsSpan(after.Range.Offset, after.Name.End - after.Range.Offset)) ||
-                !AreAttributesEquivalent(source, before.Attributes.AsSpan(), output, after.Attributes.AsSpan()))
+                !AreAttributesEquivalent(source, before.Attributes.AsSpan(), output, after.Attributes.AsSpan(), comparison.IgnoreLineBreaks))
             {
                 return false;
             }
@@ -279,7 +309,7 @@ public static class XamlFormatter
     }
 
     [SkipLocalsInit]
-    private static bool AreAttributesEquivalent(string source, ReadOnlySpan<XamlAttributeToken> before, string output, ReadOnlySpan<XamlAttributeToken> after)
+    private static bool AreAttributesEquivalent(string source, ReadOnlySpan<XamlAttributeToken> before, string output, ReadOnlySpan<XamlAttributeToken> after, bool ignoreLineBreaks)
     {
         var count = before.Length;
         if (count != after.Length)
@@ -290,7 +320,7 @@ public static class XamlFormatter
         var same = true;
         for (var i = 0; same && (i < count); i++)
         {
-            same = GetText(source, before[i].Range).SequenceEqual(GetText(output, after[i].Range));
+            same = AreEqual(GetText(source, before[i].Range), GetText(output, after[i].Range), ignoreLineBreaks);
         }
 
         if (same)
@@ -304,7 +334,7 @@ public static class XamlFormatter
         SortByText(output, after, right[..count]);
         for (var i = 0; i < count; i++)
         {
-            if (!GetText(source, before[left[i]].Range).SequenceEqual(GetText(output, after[right[i]].Range)))
+            if (!AreEqual(GetText(source, before[left[i]].Range), GetText(output, after[right[i]].Range), ignoreLineBreaks))
             {
                 return false;
             }
@@ -312,6 +342,38 @@ public static class XamlFormatter
 
         return true;
     }
+
+    private static bool AreEqual(ReadOnlySpan<char> x, ReadOnlySpan<char> y, bool ignoreLineBreaks)
+    {
+        if (x.SequenceEqual(y))
+        {
+            return true;
+        }
+
+        if (!ignoreLineBreaks)
+        {
+            return false;
+        }
+
+        while (true)
+        {
+            var i = x.IndexOfAny('\r', '\n');
+            var j = y.IndexOfAny('\r', '\n');
+            if ((i < 0) || (j < 0) || (i != j) || !x[..i].SequenceEqual(y[..j]))
+            {
+                return (i < 0) && (j < 0) && x.SequenceEqual(y);
+            }
+
+            x = x[(i + GetLineBreakLength(x, i))..];
+            y = y[(j + GetLineBreakLength(y, j))..];
+        }
+    }
+
+    private static int GetLineBreakLength(ReadOnlySpan<char> text, int index) =>
+        (text[index] == '\r') && (index + 1 < text.Length) && (text[index + 1] == '\n') ? 2 : 1;
+
+    private static ReadOnlySpan<char> GetCommentBody(ReadOnlySpan<char> comment) =>
+        comment[CommentStart.Length..^CommentEnd.Length].Trim(" \t");
 
     private static void SortByText(string text, ReadOnlySpan<XamlAttributeToken> attributes, Span<int> order)
     {
@@ -334,4 +396,6 @@ public static class XamlFormatter
     private static bool IsWhitespace(ReadOnlySpan<char> text) => XmlWhitespace.IsWhitespace(text);
 
     private static FormatResult Fail(FormatStatus status, Diagnostic diagnostic) => new(status, [], [diagnostic]);
+
+    private readonly record struct Comparison(bool IgnoreLineBreaks, bool IgnoreCommentPadding);
 }

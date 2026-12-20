@@ -187,7 +187,14 @@ internal sealed class ElementLayout
             var length = (c == '\r') && (i + 1 < whitespace.Length) && (whitespace[i + 1] == '\n') ? 2 : 1;
             if (lineBreaks < maxLineBreaks)
             {
-                builder.Append(whitespace.Slice(i, length));
+                if (options.EndOfLine is null)
+                {
+                    builder.Append(whitespace.Slice(i, length));
+                }
+                else
+                {
+                    builder.Append(lineBreak);
+                }
             }
 
             lineBreaks++;

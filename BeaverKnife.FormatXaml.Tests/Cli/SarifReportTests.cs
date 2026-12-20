@@ -65,6 +65,22 @@ public sealed class SarifReportTests
     }
 
     [Fact]
+    public async Task EncodingChangeIsAtFileStart()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "encoding": "utf-8-bom" }""");
+        temp.Write("MainPage.xaml", Formatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "--format", "sarif");
+
+        Assert.Equal(1, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var region = document.RootElement.GetProperty("runs")[0].GetProperty("results")[0].GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region");
+        Assert.Equal(1, region.GetProperty("startLine").GetInt32());
+        Assert.Equal(1, region.GetProperty("startColumn").GetInt32());
+    }
+
+    [Fact]
     public async Task DiagnosticsAreResults()
     {
         using var temp = new TempDirectory();

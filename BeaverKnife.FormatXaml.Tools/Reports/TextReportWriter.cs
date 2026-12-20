@@ -16,10 +16,10 @@ internal static class TextReportWriter
             switch (file.Status)
             {
                 case FileStatus.NeedsFormatting:
-                    writer.WriteLine(file.Path + ": needs formatting");
+                    writer.WriteLine(file.Path + ": needs formatting" + FormatEncodingChange(file));
                     break;
                 case FileStatus.Formatted:
-                    writer.WriteLine(file.Path + ": formatted");
+                    writer.WriteLine(file.Path + ": formatted" + FormatEncodingChange(file));
                     break;
                 case FileStatus.Error:
                     WriteDiagnostics(writer, file.Diagnostics, file.Path, written);
@@ -101,6 +101,12 @@ internal static class TextReportWriter
 
     public static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path) =>
         WriteDiagnostics(writer, diagnostics, path, null);
+
+    public static string? GetEncodingChange(FileResult file) =>
+        file.IsEncodingChanged ? JsonReportWriter.ToName(file.SourceEncoding) + " -> " + JsonReportWriter.ToName(file.OutputEncoding) : null;
+
+    private static string FormatEncodingChange(FileResult file) =>
+        GetEncodingChange(file) is { } change ? " (encoding " + change + ")" : string.Empty;
 
     private static void WriteDiagnostics(TextWriter writer, IEnumerable<Diagnostic> diagnostics, string? path, HashSet<string>? written)
     {

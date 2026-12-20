@@ -23,7 +23,7 @@
     "positiveInteger": { "type": "integer", "minimum": 1 },
     "file": {
       "type": "object",
-      "required": [ "path", "status", "sourceTextHash", "diagnostics", "edits" ],
+      "required": [ "path", "status", "sourceTextHash", "sourceEncoding", "outputEncoding", "diagnostics", "edits" ],
       "properties": {
         "path": { "type": "string", "minLength": 1 },
         "status": { "enum": [ "unchanged", "needs_formatting", "formatted", "error" ] },
@@ -33,6 +33,8 @@
             { "type": "null" }
           ]
         },
+        "sourceEncoding": { "oneOf": [ { "$ref": "#/$defs/encoding" }, { "type": "null" } ] },
+        "outputEncoding": { "oneOf": [ { "$ref": "#/$defs/encoding" }, { "type": "null" } ] },
         "diagnostics": {
           "type": "array",
           "items": { "$ref": "#/$defs/diagnostic" }
@@ -44,20 +46,37 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "status": { "enum": [ "unchanged", "error" ] } } },
-          "then": { "properties": { "edits": { "maxItems": 0 } } }
+          "if": { "properties": { "status": { "const": "unchanged" } } },
+          "then": {
+            "properties": {
+              "sourceEncoding": { "type": "string" },
+              "outputEncoding": { "type": "string" },
+              "edits": { "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "status": { "const": "error" } } },
+          "then": {
+            "properties": {
+              "outputEncoding": { "type": "null" },
+              "edits": { "maxItems": 0 }
+            }
+          }
         },
         {
           "if": { "properties": { "status": { "enum": [ "needs_formatting", "formatted" ] } } },
           "then": {
             "properties": {
               "sourceTextHash": { "type": "string" },
-              "edits": { "minItems": 1 }
+              "sourceEncoding": { "type": "string" },
+              "outputEncoding": { "type": "string" }
             }
           }
         }
       ]
     },
+    "encoding": { "enum": [ "utf-8", "utf-8-bom", "utf-16le", "utf-16be" ] },
     "diagnostic": {
       "type": "object",
       "required": [ "code", "severity", "message", "line", "column", "offset", "length" ],

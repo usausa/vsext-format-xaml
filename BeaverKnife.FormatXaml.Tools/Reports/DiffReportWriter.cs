@@ -3,6 +3,7 @@ namespace BeaverKnife.FormatXaml.Tools.Reports;
 using System.Globalization;
 
 using BeaverKnife.FormatXaml.Core.Formatting;
+using BeaverKnife.FormatXaml.Core.Options;
 
 internal static class DiffReportWriter
 {
@@ -23,17 +24,46 @@ internal static class DiffReportWriter
                 continue;
             }
 
+            if (TextReportWriter.GetEncodingChange(file) is { } change)
+            {
+                writer.Write("encoding " + file.Path + ": " + change + NewLine);
+            }
+
+            var edits = GetEdits(file);
+            if (edits.Count == 0)
+            {
+                continue;
+            }
+
             writer.Write("--- a/" + file.Path + NewLine);
             writer.Write("+++ b/" + file.Path + NewLine);
-            if (file.SourceHasUtf8Bom)
+            WriteHunks(writer, file.SourceEncoding == FileEncoding.Utf8Bom ? ByteOrderMark + file.Source : file.Source, edits);
+        }
+    }
+
+    private static List<TextEdit> GetEdits(FileResult file)
+    {
+        var sourceBom = file.SourceEncoding == FileEncoding.Utf8Bom;
+        var outputBom = file.OutputEncoding == FileEncoding.Utf8Bom;
+        var shift = sourceBom ? 1 : 0;
+        var edits = file.Edits.Select(x => x with { Offset = x.Offset + shift }).ToList();
+        if (sourceBom && !outputBom)
+        {
+            edits.Insert(0, new TextEdit(0, 1, string.Empty));
+        }
+        else if (!sourceBom && outputBom)
+        {
+            if (edits is [{ Offset: 0 } first, ..])
             {
-                WriteHunks(writer, ByteOrderMark + file.Source, file.Edits.Select(static x => x with { Offset = x.Offset + 1 }).ToList());
+                edits[0] = first with { Replacement = ByteOrderMark + first.Replacement };
             }
             else
             {
-                WriteHunks(writer, file.Source, file.Edits);
+                edits.Insert(0, new TextEdit(0, 0, ByteOrderMark.ToString()));
             }
         }
+
+        return edits;
     }
 
     private static void WriteHunks(TextWriter writer, string source, IReadOnlyList<TextEdit> edits)

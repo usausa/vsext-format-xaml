@@ -36,6 +36,8 @@ public static class ConfigurationKeys
 
     public const string NoWrapElements = "noWrapElements";
 
+    public const string RootElementWrap = "rootElementWrap";
+
     public const string SeparateMarkupExtensions = "separateMarkupExtensions";
 
     public const string SeparateAttributeGroups = "separateAttributeGroups";
@@ -58,6 +60,12 @@ public static class ConfigurationKeys
 
     public const string CommentPadding = "commentPadding";
 
+    public const string EndOfLine = "endOfLine";
+
+    public const string Encoding = "encoding";
+
+    public const string InsertFinalNewline = "insertFinalNewline";
+
     public const string Exclude = "exclude";
 
     public static IReadOnlyList<string> All { get; } =
@@ -77,6 +85,7 @@ public static class ConfigurationKeys
         FirstLineAttributes,
         AttributeIndent,
         NoWrapElements,
+        RootElementWrap,
         SeparateMarkupExtensions,
         SeparateAttributeGroups,
         AttributeGroups,
@@ -87,6 +96,9 @@ public static class ConfigurationKeys
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
         CollapseEmptyElements,
-        CommentPadding
+        CommentPadding,
+        EndOfLine,
+        Encoding,
+        InsertFinalNewline
     ];
 }

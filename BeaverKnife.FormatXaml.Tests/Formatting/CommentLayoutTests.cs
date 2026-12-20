@@ -51,6 +51,19 @@ public sealed class CommentLayoutTests
     }
 
     [Fact]
+    public void CommentsArePaddedWithSortedAttributes()
+    {
+        var options = FormatterOptions.Default with { CommentPadding = 1, SortAttributes = true, AttributeGroups = ["B", "*"] };
+        var token = TestContext.Current.CancellationToken;
+        const string source = "<Grid A=\"1\" B=\"2\">\n    <!--x-->\n</Grid>\n";
+
+        var result = XamlFormatter.Format(source, options, token);
+
+        Assert.Equal(FormatStatus.Success, result.Status);
+        Assert.Equal("<Grid B=\"2\" A=\"1\">\n    <!-- x -->\n</Grid>\n", TextEdits.Apply(source, result.Edits));
+    }
+
+    [Fact]
     public void OnlyWhitespaceIsEdited()
     {
         var result = XamlFormatter.Format("<!--\ta  b-->" + Root, FormatterOptions.Default with { CommentPadding = 1 }, TestContext.Current.CancellationToken);
@@ -70,7 +83,7 @@ public sealed class CommentLayoutTests
         var tokens = XamlScanner.Scan(source, token).Tokens.Span;
         var offset = source.IndexOf(space, StringComparison.Ordinal);
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(offset, 1, string.Empty)], tokens, token));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(offset, 1, string.Empty)], tokens, FormatterOptions.Default, false, token));
     }
 
     [Fact]

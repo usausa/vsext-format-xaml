@@ -12,7 +12,7 @@ Results of formatting the following input with each `.format-xaml.json` setting.
 ```
 
 A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>`.  
-Attribute values, line breaks in attribute values, text, comments (except `commentPadding`) and `xml:space="preserve"` elements are not changed.
+Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed, except by `commentPadding` and `endOfLine`.
 
 ## Default
 
@@ -196,6 +196,21 @@ Elements are not broken into lines in these elements and their descendants, beca
 </StackPanel>
 ```
 
+## rootElementWrap
+
+`"always"` wraps the root element by the rules of wrapped elements, even when it has no more attributes than `maxAttributesOnOneLine`, with `"wrapMode": "none"` and when it is in `noWrapElements`.
+
+```xml
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+```
+
+```xml
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+```
+
+`"never"` puts the attributes of the root element on one line. Other elements are not affected.
+
 ## separateMarkupExtensions
 
 `true` puts attributes whose values are markup extensions on their own lines in wrapped elements. The first attribute stays on the element line when `firstAttributeOnSameLine` is `true`, and values that start with `{}` are not markup extensions. `"maxAttributesPerLine": null` with `"separateMarkupExtensions": true` formats the following input:
@@ -342,3 +357,27 @@ Elements that contain comments, CDATA, processing instructions or character refe
 ```
 
 Multi-line comments, comments that contain both `<` and `>`, and `#region` or `#endregion` comments are not changed. With `0`, comments that end with `-` are not changed.
+
+## endOfLine
+
+`"lf"` or `"crlf"` converts all line breaks in the file, including attribute values, comments, CDATA and `xml:space="preserve"` elements. Character references such as `&#13;&#10;` are not changed.  
+`null` keeps line breaks, and new line breaks use the most common line break in the file.
+
+## insertFinalNewline
+
+`true` ends the file with one line break, and `false` removes whitespace at the end of the file. `null` keeps the end of the file.  
+When `endOfLine` is `null`, `true` keeps the first line break at the end of the file, or adds the most common line break in the file.
+
+## encoding
+
+`"utf-8"`, `"utf-8-bom"`, `"utf-16le"` or `"utf-16be"`. The .NET tool writes files in this encoding, and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match.
+
+```xml
+<?xml version="1.0" encoding="utf-16"?>
+```
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+```
+
+`null` keeps the encoding. The Visual Studio extension does not change the encoding.

@@ -3,6 +3,7 @@ namespace BeaverKnife.FormatXaml.Tools.Reports;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Core.Formatting;
 using BeaverKnife.FormatXaml.Core.Syntax;
 using BeaverKnife.FormatXaml.Tools.Files;
 
@@ -102,11 +103,14 @@ internal static class SarifReportWriter
             return file.Diagnostics.Select(x => CreateEntry(x, file.Path));
         }
 
-        var source = file.Source!;
-        var edit = file.Edits[0];
-        var offset = edit.Offset + source.AsSpan(edit.Offset, edit.Length).CommonPrefixLength(edit.Replacement);
-        var (line, column) = TextPosition.ToLineColumn(source, offset);
+        var (line, column) = file.Edits.Count > 0 ? GetPosition(file.Source!, file.Edits[0]) : (1, 1);
         return [new Entry(DiagnosticCodes.FormattingRequired, DiagnosticSeverity.Warning, FormattingRequiredMessage, file.Path, line, column)];
+    }
+
+    private static (int Line, int Column) GetPosition(string source, TextEdit edit)
+    {
+        var offset = edit.Offset + source.AsSpan(edit.Offset, edit.Length).CommonPrefixLength(edit.Replacement);
+        return TextPosition.ToLineColumn(source, offset);
     }
 
     private static Entry CreateEntry(Diagnostic diagnostic, string? path) =>
@@ -114,7 +118,7 @@ internal static class SarifReportWriter
             ? new Entry(diagnostic.Code, diagnostic.Severity, diagnostic.Message, location.Path, location.Line, location.Column)
             : new Entry(diagnostic.Code, diagnostic.Severity, diagnostic.Message, path, diagnostic.Line, diagnostic.Column);
 
-    private static void WriteTool(Utf8JsonWriter json, string toolVersion, List<Entry> results, List<Entry> notifications)
+    private static void WriteTool(Utf8JsonWriter json, string toolVersion, IEnumerable<Entry> results, List<Entry> notifications)
     {
         json.WriteStartObject("tool");
         json.WriteStartObject("driver");
@@ -132,7 +136,7 @@ internal static class SarifReportWriter
         json.WriteEndObject();
     }
 
-    private static void WriteDescriptors(Utf8JsonWriter json, string name, List<Entry> entries)
+    private static void WriteDescriptors(Utf8JsonWriter json, string name, IEnumerable<Entry> entries)
     {
         json.WriteStartArray(name);
         foreach (var code in entries.Select(static x => x.Code).Distinct().Order(StringComparer.Ordinal))

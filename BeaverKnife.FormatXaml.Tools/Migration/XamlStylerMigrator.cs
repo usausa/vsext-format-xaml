@@ -48,6 +48,8 @@ internal static class XamlStylerMigrator
     private const string ChildrenNotReordered = "Child elements are not reordered.";
     private const string ValuesNotChanged = "Attribute values are not changed.";
 
+    private static readonly string[] RootElementWraps = ["default", "always", "never"];
+
     private static readonly Setting[] Settings =
     [
         new(IndentSize, SettingKind.Integer, -1),
@@ -221,6 +223,14 @@ internal static class XamlStylerMigrator
             skipped.Count == 0 ? null : "Invalid names were skipped: " + String.Join(", ", skipped) + ".",
             (ConfigurationKeys.NoWrapElements, valid));
 
+        var rootRule = (int)context[RootElementLineBreakRule].Value!;
+        var eachLine = (rootRule == 1) && (perLine != 1);
+        context.Add(
+            RootElementLineBreakRule,
+            eachLine ? MigrationStatus.Approximate : MigrationStatus.Converted,
+            eachLine ? "XAML Styler puts each attribute of the root element on its own line." : null,
+            (ConfigurationKeys.RootElementWrap, RootElementWraps[rootRule]));
+
         var indentation = (int)context[AttributeIndentation].Value!;
         if (indentation <= 0)
         {
@@ -339,7 +349,6 @@ internal static class XamlStylerMigrator
     private static void ConvertOthers(Context context)
     {
         AddUnsupportedIf(context, RemoveDesignTimeReferences, "Design-time references are not removed.");
-        AddUnsupportedUnlessFirst(context, RootElementLineBreakRule, "The root element uses the same rules as other elements.");
         AddUnsupportedUnlessFirst(context, ReorderVsm, ChildrenNotReordered);
         AddUnsupportedIf(context, ReorderGridChildren, ChildrenNotReordered);
         AddUnsupportedIf(context, ReorderCanvasChildren, ChildrenNotReordered);

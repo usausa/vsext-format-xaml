@@ -35,7 +35,8 @@ public sealed class ExtensionEntrypoint : Extension
             Icon = "Icon.png",
             Tags = ["xaml", "formatter", "maui", "avalonia", "wpf"],
             InstallationTargetVersion = "[18.12,)",
-            InstallationTargetArchitecture = VisualStudioArchitecture.Amd64 | VisualStudioArchitecture.Arm64
+            InstallationTargetArchitecture = VisualStudioArchitecture.Amd64 | VisualStudioArchitecture.Arm64,
+            Preview = false
         },
         LoadedWhen = ActivationConstraint.Or(
             ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveEditorFileName, DocumentFormatter.FileNamePattern),

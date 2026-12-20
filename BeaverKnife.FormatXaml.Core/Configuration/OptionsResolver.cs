@@ -31,11 +31,32 @@ public static class OptionsResolver
         ("indent", AttributeIndent.Indent)
     ];
 
+    private static readonly (string Name, RootElementWrap Value)[] RootElementWraps =
+    [
+        ("default", RootElementWrap.Default),
+        ("always", RootElementWrap.Always),
+        ("never", RootElementWrap.Never)
+    ];
+
     private static readonly (string Name, CollapseEmptyElements Value)[] CollapseModes =
     [
         ("none", CollapseEmptyElements.None),
         ("empty", CollapseEmptyElements.Empty),
         ("whitespace", CollapseEmptyElements.Whitespace)
+    ];
+
+    private static readonly (string Name, EndOfLine Value)[] EndOfLines =
+    [
+        ("lf", EndOfLine.Lf),
+        ("crlf", EndOfLine.CrLf)
+    ];
+
+    private static readonly (string Name, FileEncoding Value)[] Encodings =
+    [
+        ("utf-8", FileEncoding.Utf8),
+        ("utf-8-bom", FileEncoding.Utf8Bom),
+        ("utf-16le", FileEncoding.Utf16Le),
+        ("utf-16be", FileEncoding.Utf16Be)
     ];
 
     private static readonly (string Name, bool Value)[] Booleans =
@@ -61,6 +82,7 @@ public static class OptionsResolver
         [ConfigurationKeys.FirstLineAttributes] = [JsonTokenType.StartArray],
         [ConfigurationKeys.AttributeIndent] = [JsonTokenType.String],
         [ConfigurationKeys.NoWrapElements] = [JsonTokenType.StartArray],
+        [ConfigurationKeys.RootElementWrap] = [JsonTokenType.String],
         [ConfigurationKeys.SeparateMarkupExtensions] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SeparateAttributeGroups] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.AttributeGroups] = [JsonTokenType.StartArray],
@@ -71,7 +93,10 @@ public static class OptionsResolver
         [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.CollapseEmptyElements] = [JsonTokenType.String],
-        [ConfigurationKeys.CommentPadding] = [JsonTokenType.Number, JsonTokenType.Null]
+        [ConfigurationKeys.CommentPadding] = [JsonTokenType.Number, JsonTokenType.Null],
+        [ConfigurationKeys.EndOfLine] = [JsonTokenType.String, JsonTokenType.Null],
+        [ConfigurationKeys.Encoding] = [JsonTokenType.String, JsonTokenType.Null],
+        [ConfigurationKeys.InsertFinalNewline] = [JsonTokenType.True, JsonTokenType.False, JsonTokenType.Null]
     };
 
     private static readonly Dictionary<string, ResolvedValue> Defaults = CreateDefaults();
@@ -120,6 +145,7 @@ public static class OptionsResolver
             (ConfigurationKeys.FirstLineAttributes, EmptyList),
             (ConfigurationKeys.AttributeIndent, GetName(AttributeIndents, options.AttributeIndent)),
             (ConfigurationKeys.NoWrapElements, EmptyList),
+            (ConfigurationKeys.RootElementWrap, GetName(RootElementWraps, options.RootElementWrap)),
             (ConfigurationKeys.SeparateMarkupExtensions, GetName(Booleans, options.SeparateMarkupExtensions)),
             (ConfigurationKeys.SeparateAttributeGroups, GetName(Booleans, options.SeparateAttributeGroups)),
             (ConfigurationKeys.AttributeGroups, EmptyList),
@@ -131,6 +157,9 @@ public static class OptionsResolver
             (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
             (ConfigurationKeys.CollapseEmptyElements, GetName(CollapseModes, options.CollapseEmptyElements)),
             (ConfigurationKeys.CommentPadding, Null),
+            (ConfigurationKeys.EndOfLine, Null),
+            (ConfigurationKeys.Encoding, Null),
+            (ConfigurationKeys.InsertFinalNewline, Null),
             (ConfigurationKeys.Exclude, EmptyList)
         };
 
@@ -358,6 +387,7 @@ public static class OptionsResolver
             FirstLineAttributes = lists.GetValueOrDefault(ConfigurationKeys.FirstLineAttributes) ?? [],
             AttributeIndent = ParseName(values[ConfigurationKeys.AttributeIndent], AttributeIndents, defaults.AttributeIndent, diagnostics),
             NoWrapElements = lists.GetValueOrDefault(ConfigurationKeys.NoWrapElements) ?? [],
+            RootElementWrap = ParseName(values[ConfigurationKeys.RootElementWrap], RootElementWraps, defaults.RootElementWrap, diagnostics),
             SeparateMarkupExtensions = ParseName(values[ConfigurationKeys.SeparateMarkupExtensions], Booleans, defaults.SeparateMarkupExtensions, diagnostics),
             SeparateAttributeGroups = separate,
             AttributeGroups = groups,
@@ -369,6 +399,9 @@ public static class OptionsResolver
             SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
             CollapseEmptyElements = ParseName(values[ConfigurationKeys.CollapseEmptyElements], CollapseModes, defaults.CollapseEmptyElements, diagnostics),
             CommentPadding = commentPadding,
+            EndOfLine = ParseNullableName(values[ConfigurationKeys.EndOfLine], EndOfLines, diagnostics),
+            Encoding = ParseNullableName(values[ConfigurationKeys.Encoding], Encodings, diagnostics),
+            InsertFinalNewline = ParseNullableName(values[ConfigurationKeys.InsertFinalNewline], Booleans, diagnostics),
             IndentStyle = ParseName(values[ConfigurationKeys.IndentStyle], IndentStyles, defaults.IndentStyle, diagnostics),
             IndentSize = indentSize,
             TabWidth = tabWidth
@@ -399,6 +432,10 @@ public static class OptionsResolver
         diagnostics.Add(CreateInvalidValue(value));
         return fallback;
     }
+
+    private static T? ParseNullableName<T>(ResolvedValue value, IEnumerable<(string Name, T Value)> table, List<Diagnostic> diagnostics)
+        where T : struct =>
+        value.Kind == OptionValueKind.Null ? null : ParseName(value, table, default(T), diagnostics);
 
     private static int ParseNumber(ResolvedValue value, int minimum, int fallback, List<Diagnostic> diagnostics)
     {

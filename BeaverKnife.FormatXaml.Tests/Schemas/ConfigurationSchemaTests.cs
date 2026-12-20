@@ -22,6 +22,11 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "collapseEmptyElements": "whitespace" }""")]
     [InlineData("""{ "commentPadding": 0 }""")]
     [InlineData("""{ "commentPadding": null }""")]
+    [InlineData("""{ "rootElementWrap": "always" }""")]
+    [InlineData("""{ "rootElementWrap": "never" }""")]
+    [InlineData("""{ "endOfLine": "lf", "encoding": "utf-8", "insertFinalNewline": true }""")]
+    [InlineData("""{ "endOfLine": "crlf", "encoding": "utf-16be", "insertFinalNewline": false }""")]
+    [InlineData("""{ "endOfLine": null, "encoding": null, "insertFinalNewline": null }""")]
     public void ValidExamplesAreAccepted(string json)
     {
         Assert.True(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
@@ -79,6 +84,16 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "collapseEmptyElements": false }""")]
     [InlineData("""{ "commentPadding": -1 }""")]
     [InlineData("""{ "commentPadding": "1" }""")]
+    [InlineData("""{ "rootElementWrap": "Always" }""")]
+    [InlineData("""{ "rootElementWrap": null }""")]
+    [InlineData("""{ "endOfLine": "cr" }""")]
+    [InlineData("""{ "endOfLine": "CRLF" }""")]
+    [InlineData("""{ "endOfLine": "null" }""")]
+    [InlineData("""{ "encoding": "utf8" }""")]
+    [InlineData("""{ "encoding": "shift_jis" }""")]
+    [InlineData("""{ "encoding": "utf-16" }""")]
+    [InlineData("""{ "insertFinalNewline": "true" }""")]
+    [InlineData("""{ "insertFinalNewline": 1 }""")]
     public void InvalidExamplesAreRejected(string json)
     {
         Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);

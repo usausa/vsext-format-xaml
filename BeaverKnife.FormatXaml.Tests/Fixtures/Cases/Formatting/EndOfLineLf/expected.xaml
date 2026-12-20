@@ -1,0 +1,14 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="a
+b">
+    <!-- one
+         two -->
+    <Grid>
+        <Button Content="x
+y" />
+        <TextBox xml:space="preserve">
+  text
+</TextBox>
+    </Grid>
+</Window>

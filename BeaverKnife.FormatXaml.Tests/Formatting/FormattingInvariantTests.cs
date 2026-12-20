@@ -25,7 +25,11 @@ public sealed class FormattingInvariantTests
         ["noCollapse"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.None },
         ["collapseWhitespace"] = static x => x with { CollapseEmptyElements = CollapseEmptyElements.Whitespace },
         ["commentPadding0"] = static x => x with { CommentPadding = 0 },
-        ["commentPadding2"] = static x => x with { CommentPadding = 2 }
+        ["commentPadding2"] = static x => x with { CommentPadding = 2 },
+        ["rootAlways"] = static x => x with { RootElementWrap = RootElementWrap.Always },
+        ["rootNever"] = static x => x with { RootElementWrap = RootElementWrap.Never },
+        ["lf"] = static x => x with { EndOfLine = EndOfLine.Lf, InsertFinalNewline = true },
+        ["crlf"] = static x => x with { EndOfLine = EndOfLine.CrLf, InsertFinalNewline = false }
     };
 
     public static TheoryData<string, string> Cases
@@ -66,6 +70,8 @@ public sealed class FormattingInvariantTests
         Assert.Equal(FormatStatus.Success, second.Status);
         Assert.Empty(second.Edits);
 
+        AssertLineBreaks(output, options);
+
         var (collapsedInput, before) = Collapse(fixture.Input, XamlScanner.Scan(fixture.Input, token).Tokens.Span, options.CollapseEmptyElements);
         var reordered = options.SortAttributes || (options.FirstLineAttributes.Count > 0);
         if (!reordered)
@@ -73,6 +79,7 @@ public sealed class FormattingInvariantTests
             Assert.Equal(RemoveWhitespace(collapsedInput), RemoveWhitespace(output));
         }
 
+        var normalize = options.EndOfLine is not null;
         var after = GetTokens(output, token);
         Assert.Equal(before.Count, after.Count);
         for (var i = 0; i < before.Count; i++)
@@ -81,20 +88,20 @@ public sealed class FormattingInvariantTests
             Assert.Equal(before[i].IsProtected, after[i].IsProtected);
             if ((before[i].Kind == XamlTokenKind.Comment) && !before[i].IsProtected && (options.CommentPadding is not null))
             {
-                Assert.Equal(CommentText(fixture.Input, before[i].Range), CommentText(output, after[i].Range));
+                Assert.Equal(CommentText(fixture.Input, before[i].Range, normalize), CommentText(output, after[i].Range, normalize));
                 continue;
             }
 
             if ((before[i].Kind != XamlTokenKind.StartTag) || before[i].IsProtected)
             {
-                Assert.Equal(Text(fixture.Input, before[i].Range), Text(output, after[i].Range));
+                Assert.Equal(Text(fixture.Input, before[i].Range, normalize), Text(output, after[i].Range, normalize));
                 continue;
             }
 
             Assert.Equal(Text(fixture.Input, before[i].Name), Text(output, after[i].Name));
             Assert.Equal(before[i].IsEmptyElement, after[i].IsEmptyElement);
-            var expected = before[i].Attributes.Select(x => Text(fixture.Input, x.Range));
-            var actual = after[i].Attributes.Select(x => Text(output, x.Range));
+            var expected = before[i].Attributes.Select(x => Text(fixture.Input, x.Range, normalize));
+            var actual = after[i].Attributes.Select(x => Text(output, x.Range, normalize));
             if (reordered)
             {
                 expected = expected.Order(StringComparer.Ordinal);
@@ -153,9 +160,32 @@ public sealed class FormattingInvariantTests
     private static bool IsWhitespaceText(string source, XamlToken token) =>
         (token.Kind == XamlTokenKind.Text) && !token.IsProtected && String.IsNullOrWhiteSpace(Text(source, token.Range));
 
+    private static void AssertLineBreaks(string output, FormatterOptions options)
+    {
+        var lineBreak = LineBreak.Get(options.EndOfLine);
+        if (lineBreak is not null)
+        {
+            Assert.True(LineBreak.IndexOfOther(output, lineBreak, out _) < 0);
+        }
+
+        var trailing = output[output.TrimEnd().Length..];
+        if (options.InsertFinalNewline == true)
+        {
+            string[] expected = lineBreak is null ? ["\n", "\r\n", "\r"] : [lineBreak];
+            Assert.Contains(trailing, expected);
+        }
+        else if (options.InsertFinalNewline == false)
+        {
+            Assert.Empty(trailing);
+        }
+    }
+
     private static string Text(string source, TextRange range) => source.Substring(range.Offset, range.Length);
 
-    private static string CommentText(string source, TextRange range) => Text(source, range)[4..^3].Trim(' ', '\t', '\r', '\n');
+    private static string Text(string source, TextRange range, bool normalize) =>
+        normalize ? Text(source, range).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : Text(source, range);
+
+    private static string CommentText(string source, TextRange range, bool normalize) => Text(source, range, normalize)[4..^3].Trim(' ', '\t', '\r', '\n');
 
     private static string RemoveWhitespace(string source) => string.Concat(source.Where(static x => !Char.IsWhiteSpace(x)));
 }

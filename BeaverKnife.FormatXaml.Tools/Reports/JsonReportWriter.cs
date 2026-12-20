@@ -7,6 +7,7 @@ using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Core.Options;
 using BeaverKnife.FormatXaml.Tools.Migration;
 
 internal static class JsonReportWriter
@@ -138,6 +139,8 @@ internal static class JsonReportWriter
         json.WriteString("path", file.Path);
         json.WriteString("status", ToName(file.Status));
         WriteNullableString(json, "sourceTextHash", file.SourceTextHash);
+        WriteNullableString(json, "sourceEncoding", ToName(file.SourceEncoding));
+        WriteNullableString(json, "outputEncoding", ToName(file.OutputEncoding));
         WriteDiagnostics(json, file.Diagnostics);
         json.WriteStartArray("edits");
         foreach (var edit in file.Edits)
@@ -240,6 +243,15 @@ internal static class JsonReportWriter
         FileStatus.Formatted => "formatted",
         FileStatus.Error => "error",
         _ => "unchanged"
+    };
+
+    public static string? ToName(FileEncoding? encoding) => encoding switch
+    {
+        FileEncoding.Utf8 => "utf-8",
+        FileEncoding.Utf8Bom => "utf-8-bom",
+        FileEncoding.Utf16Le => "utf-16le",
+        FileEncoding.Utf16Be => "utf-16be",
+        _ => null
     };
 
     public static string ToName(DiagnosticSeverity severity) => severity switch

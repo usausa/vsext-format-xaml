@@ -6,7 +6,7 @@
 
 XAML formatter for Visual Studio 2026 and the command line.  
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.  
-Attribute values, text, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
+Attribute values and text are not changed. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
 
 ```xml
 <!-- Before -->
@@ -30,13 +30,23 @@ Attribute values, text, line endings and encoding are not changed. Attributes ar
 For Visual Studio 2026 18.12 or later (x64 and Arm64).
 
 - Formats XAML files on save
-- `Tools > Format XAML Document` formats the active document
+- `Tools > Format XAML Document` (`Ctrl+K, Ctrl+2`, also in the context menu of the XAML editor) formats the active document
 - Errors are shown in the Error List, and the log in the `Format XAML` pane of the Output window
 
 | Setting | Default | Description |
 |---|---|---|
 | Format on save | `true` | Format `.xaml` and `.axaml` files when they are saved |
 | Save timeout (ms) | `1000` | Skip formatting on save when it takes longer than this time (100-10000) |
+
+`Ctrl+K, Ctrl+2` is also used by XAML Styler. To change it, search for `FormatDocumentCommand` in `Tools > Options > Environment > Keyboard`.
+
+Visual Studio indents new lines by the editor settings, not by `.format-xaml.json`. To use the same indentation, set it in `.editorconfig` (`indent_style`, `indent_size` and `tab_width` correspond to `indentStyle`, `indentSize` and `tabWidth`).
+
+```ini
+[*.{xaml,axaml}]
+indent_style = space
+indent_size = 4
+```
 
 ## .NET tool
 
@@ -73,9 +83,11 @@ format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 | `--stdin-filename <path>` | Path used for configuration when reading from stdin (`-`) |
 | `--output <path>` | Write the converted configuration to a new file (`config migrate`) |
 
-`--stdout` writes the whole text in the input encoding and writes diagnostics to stderr. Nothing is written to stdout on errors. An excluded file is written as is.
+`--stdout` writes the whole text in the input encoding (`encoding` when set) and writes diagnostics to stderr. Nothing is written to stdout on errors. An excluded file is written as is.
 
-`--format sarif` reports a file that needs formatting as a warning (`XAMLFORMAT001`) at the first difference, and file errors as errors. Paths are relative to the current directory (`%SRCROOT%`).
+A file whose encoding differs from `encoding` needs formatting. The `text` report adds `(encoding utf-16le -> utf-8)`, the `json` report has `sourceEncoding` and `outputEncoding`, and the `diff` report writes `encoding <path>: utf-16le -> utf-8` before the changes. A UTF-8 BOM is shown as U+FEFF at the start of `diff`.
+
+`--format sarif` reports a file that needs formatting as a warning (`XAMLFORMAT001`) at the first difference (line 1 when only the encoding differs), and file errors as errors. Paths are relative to the current directory (`%SRCROOT%`).
 
 | Exit code | Meaning |
 |---|---|
@@ -108,6 +120,7 @@ Comments and trailing commas are allowed.
   "firstLineAttributes": [ "x:Key", "x:Name" ],
   "attributeIndent": "align",
   "noWrapElements": [ "Setter" ],
+  "rootElementWrap": "always",
   "separateMarkupExtensions": false,
   "separateAttributeGroups": true,
   "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
@@ -119,6 +132,9 @@ Comments and trailing commas are allowed.
   "spaceBeforeClosingSlash": true,
   "collapseEmptyElements": "empty",
   "commentPadding": 1,
+  "endOfLine": "crlf",
+  "encoding": "utf-8-bom",
+  "insertFinalNewline": true,
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
 ```
@@ -140,6 +156,7 @@ Comments and trailing commas are allowed.
 | `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |
 | `attributeIndent` | `align` | `align`: align with the first attribute, `indent`: one indent from the element line |
 | `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
+| `rootElementWrap` | `default` | `default`: wrap the root element like other elements, `always`: always wrap it, `never`: put its attributes on one line. Takes precedence over `wrapMode` and `noWrapElements` |
 | `separateMarkupExtensions` | `false` | Put attributes whose values are markup extensions (start with `{`, except `{}`) on their own lines in wrapped elements |
 | `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
 | `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins |
@@ -151,9 +168,12 @@ Comments and trailing commas are allowed.
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content |
 | `commentPadding` | `null` | Number of spaces after `<!--` and before `-->` in single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
+| `endOfLine` | `null` | `lf` or `crlf`. Converts all line breaks in the file, including attribute values, comments, CDATA and `xml:space="preserve"` elements (`null` keeps line breaks) |
+| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding |
+| `insertFinalNewline` | `null` | `true`: end the file with one line break, `false`: remove whitespace at the end of the file (`null` keeps the end of the file) |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
 
-Whitespace in text, comments (except `commentPadding`), CDATA, attribute values and `xml:space="preserve"` elements is not changed.
+Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding` and `endOfLine`.
 Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `collapseEmptyElements` is `whitespace`. Avalonia passes it to type converters (e.g. `SolidColorBrush`), so `whitespace` can change the result.
 
 XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.

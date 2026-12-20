@@ -82,7 +82,7 @@ public sealed class EmptyElementTests
         var offset = source.IndexOf(start, source.IndexOf("<B", StringComparison.Ordinal), StringComparison.Ordinal);
         var length = source.IndexOf(end, offset, StringComparison.Ordinal) + end.Length - offset;
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, token));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, FormatterOptions.Default, false, token));
     }
 
     [Theory]
@@ -95,7 +95,7 @@ public sealed class EmptyElementTests
         var token = TestContext.Current.CancellationToken;
         var tokens = XamlScanner.Scan(source, token).Tokens.Span;
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(6, source.Length - 6, replacement)], tokens, token));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(6, source.Length - 6, replacement)], tokens, FormatterOptions.Default, false, token));
     }
 
     private static string Format(string source, FormatterOptions options)

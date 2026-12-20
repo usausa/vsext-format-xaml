@@ -155,6 +155,50 @@ public sealed class OptionsResolverTests
         Assert.Equal(FormatterOptions.Default with { CommentPadding = expected }, result.Options);
     }
 
+    [Theory]
+    [InlineData("default", RootElementWrap.Default)]
+    [InlineData("always", RootElementWrap.Always)]
+    [InlineData("never", RootElementWrap.Never)]
+    public void RootElementWrapIsApplied(string value, RootElementWrap expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""{ "rootElementWrap": "{{value}}" }""");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(FormatterOptions.Default with { RootElementWrap = expected }, result.Options);
+    }
+
+    [Theory]
+    [InlineData("\"lf\"", "\"utf-8\"", "true", EndOfLine.Lf, FileEncoding.Utf8, true)]
+    [InlineData("\"crlf\"", "\"utf-8-bom\"", "false", EndOfLine.CrLf, FileEncoding.Utf8Bom, false)]
+    [InlineData("null", "\"utf-16le\"", "null", null, FileEncoding.Utf16Le, null)]
+    [InlineData("null", "\"utf-16be\"", "null", null, FileEncoding.Utf16Be, null)]
+    [InlineData("null", "null", "null", null, null, null)]
+    public void FileKeysAreApplied(string endOfLine, string encoding, string insertFinalNewline, EndOfLine? expectedEndOfLine, FileEncoding? expectedEncoding, bool? expectedInsertFinalNewline)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""{ "endOfLine": {{endOfLine}}, "encoding": {{encoding}}, "insertFinalNewline": {{insertFinalNewline}} }""");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(FormatterOptions.Default with { EndOfLine = expectedEndOfLine, Encoding = expectedEncoding, InsertFinalNewline = expectedInsertFinalNewline }, result.Options);
+    }
+
+    [Fact]
+    public void FileKeysDefaultToNull()
+    {
+        using var temp = new TempDirectory();
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Equal("null", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.EndOfLine).Value);
+        Assert.Equal("null", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.Encoding).Value);
+        Assert.Equal("null", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.InsertFinalNewline).Value);
+    }
+
     [Fact]
     public void InlineElementsDefaultIsShown()
     {
@@ -286,6 +330,8 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.NoWrapElements, "[\"\"]")]
     [InlineData(ConfigurationKeys.NoWrapElements, "[\"a b\"]")]
     [InlineData(ConfigurationKeys.NoWrapElements, "[\"a:b:c\"]")]
+    [InlineData(ConfigurationKeys.RootElementWrap, "\"Always\"")]
+    [InlineData(ConfigurationKeys.RootElementWrap, "null")]
     [InlineData(ConfigurationKeys.SeparateMarkupExtensions, "\"true\"")]
     [InlineData(ConfigurationKeys.SeparateAttributeGroups, "\"true\"")]
     [InlineData(ConfigurationKeys.AttributeGroups, "\"*\"")]

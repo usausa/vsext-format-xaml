@@ -16,18 +16,19 @@ internal static class TagLayout
 
     private const string SpacedEmptyElementClose = " />";
 
-    public static List<TextEdit> CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, CancellationToken cancellationToken)
+    public static List<TextEdit> CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, CancellationToken cancellationToken)
     {
         var edits = new List<TextEdit>();
         var context = new LayoutContext(
             options,
-            LineBreak.Detect(source),
+            lineBreak,
             options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize),
             options.NoWrapElements.Count > 0 ? new HashSet<string>(options.NoWrapElements, StringComparer.Ordinal) : null,
             options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null,
             options.FirstLineAttributes.Count > 0 ? AttributeGroupMatcher.Create(options.FirstLineAttributes) : null);
         var elementLayout = ElementLayout.Create(source, tokens, options, context.LineBreak, context.IndentUnit, cancellationToken);
         var commentPadding = options.CommentPadding is { } padding ? new string(' ', padding) : null;
+        var root = options.RootElementWrap != RootElementWrap.Default ? FindRoot(tokens) : -1;
         for (var i = 0; i < tokens.Length; i++)
         {
             if ((i % CancellationInterval) == 0)
@@ -49,10 +50,23 @@ internal static class TagLayout
                 continue;
             }
 
-            AddEdits(source, in token, GetCollapseEnd(source, tokens, i, options.CollapseEmptyElements), context, edits);
+            AddEdits(source, in token, GetCollapseEnd(source, tokens, i, options.CollapseEmptyElements), i == root ? options.RootElementWrap : RootElementWrap.Default, context, edits);
         }
 
         return edits;
+    }
+
+    private static int FindRoot(ReadOnlySpan<XamlToken> tokens)
+    {
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            if (tokens[i].Kind == XamlTokenKind.StartTag)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static int GetCollapseEnd(string source, ReadOnlySpan<XamlToken> tokens, int index, CollapseEmptyElements mode)
@@ -75,7 +89,7 @@ internal static class TagLayout
         return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) ? tokens[next].Range.End : -1;
     }
 
-    private static void AddEdits(string source, in XamlToken token, int collapseEnd, LayoutContext context, List<TextEdit> edits)
+    private static void AddEdits(string source, in XamlToken token, int collapseEnd, RootElementWrap rootWrap, LayoutContext context, List<TextEdit> edits)
     {
         var options = context.Options;
         var attributes = token.Attributes.AsSpan();
@@ -89,13 +103,11 @@ internal static class TagLayout
         var continuationColumn = 0;
         var column = 0;
         var wrap = false;
-        if ((options.WrapMode == WrapMode.Attributes) &&
-            ((attributes.Length > options.MaxAttributesOnOneLine) || (options.WrapLongElements && (attributes.Length > 0))) &&
-            !IsNoWrapElement(source, token, context))
+        if (IsWrapTarget(source, token, attributes.Length, rootWrap, context))
         {
             linePrefix = GetOutputLinePrefix(source, token.Range.Offset, edits, context);
             column = Measure(Measure(0, linePrefix, options.TabWidth, false), source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), options.TabWidth, false);
-            wrap = (attributes.Length > options.MaxAttributesOnOneLine) || IsLong(source, attributes, order, column, options);
+            wrap = (rootWrap == RootElementWrap.Always) || (attributes.Length > options.MaxAttributesOnOneLine) || IsLong(source, attributes, order, column, options);
         }
 
         if (wrap)
@@ -253,6 +265,19 @@ internal static class TagLayout
         }
 
         return result;
+    }
+
+    private static bool IsWrapTarget(string source, in XamlToken token, int count, RootElementWrap rootWrap, LayoutContext context)
+    {
+        var options = context.Options;
+        return rootWrap switch
+        {
+            RootElementWrap.Always => count > 0,
+            RootElementWrap.Never => false,
+            _ => (options.WrapMode == WrapMode.Attributes) &&
+                 ((count > options.MaxAttributesOnOneLine) || (options.WrapLongElements && (count > 0))) &&
+                 !IsNoWrapElement(source, token, context)
+        };
     }
 
     private static bool IsNoWrapElement(string source, in XamlToken token, LayoutContext context) =>

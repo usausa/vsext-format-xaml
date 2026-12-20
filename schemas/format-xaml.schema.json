@@ -53,6 +53,7 @@
       "default": [],
       "description": "Element names whose attributes are not wrapped."
     },
+    "rootElementWrap": { "enum": [ "default", "always", "never" ], "default": "default", "description": "Wrap the attributes of the root element by the same rules as other elements (default), always, or never. Takes precedence over wrapMode and noWrapElements." },
     "separateMarkupExtensions": { "type": "boolean", "default": false, "description": "Put attributes whose values are markup extensions on their own lines in wrapped elements." },
     "separateAttributeGroups": { "type": "boolean", "default": false, "description": "Break lines between attribute groups in wrapped elements. Requires attributeGroups." },
     "attributeGroups": {
@@ -70,6 +71,9 @@
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
     "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },
     "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
+    "endOfLine": { "enum": [ "lf", "crlf", null ], "default": null, "description": "Line break of the whole file, including attribute values, comments, CDATA and xml:space=\"preserve\" elements. null keeps line breaks." },
+    "encoding": { "enum": [ "utf-8", "utf-8-bom", "utf-16le", "utf-16be", null ], "default": null, "description": "Encoding of files written by the .NET tool. The encoding in the XML declaration is updated. null keeps the encoding. Visual Studio keeps the encoding of the document." },
+    "insertFinalNewline": { "type": [ "boolean", "null" ], "default": null, "description": "true ends the file with one line break, false removes whitespace at the end of the file. null keeps the end of the file." },
     "exclude": {
       "type": "array",
       "items": { "type": "string", "minLength": 1, "pattern": "\\S" },

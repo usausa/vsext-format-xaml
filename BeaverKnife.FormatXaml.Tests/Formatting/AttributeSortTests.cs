@@ -126,7 +126,7 @@ public sealed class AttributeSortTests
         const string source = "<Grid A=\"1\" B=\"2\" />";
         var tokens = XamlScanner.Scan(source, TestContext.Current.CancellationToken).Tokens.Span;
 
-        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(5, 13, replacement)], tokens, TestContext.Current.CancellationToken));
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, [new TextEdit(5, 13, replacement)], tokens, FormatterOptions.Default, false, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -137,7 +137,7 @@ public sealed class AttributeSortTests
     {
         var tokens = XamlScanner.Scan(source, TestContext.Current.CancellationToken).Tokens.Span;
 
-        Assert.False(XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, TestContext.Current.CancellationToken));
+        Assert.False(XamlFormatter.IsSafe(source, [new TextEdit(offset, length, replacement)], tokens, FormatterOptions.Default, false, TestContext.Current.CancellationToken));
     }
 
     private static string Format(string source, FormatterOptions options)
