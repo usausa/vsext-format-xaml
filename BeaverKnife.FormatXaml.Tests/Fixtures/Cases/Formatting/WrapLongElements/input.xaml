@@ -1,0 +1,13 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <TextBlock Text="Short" Margin="4" />
+    <TextBlock Text="A long text that does not fit on one line" Margin="4" />
+    <Border Width="10" Height="10" Background="Red" />
+    <StackPanel>
+        <Button Content="Save" Command="{Binding Save}" />
+        <Button Content="Save and close" Command="{Binding SaveAndCloseCommand}" />
+        <TextBlock Text="At the max length limit" Margin="4" />
+        <TextBlock Text="Over the max line length" Margin="4" />
+        <TextBlock Text="Joined"
+                   Margin="4" />
+    </StackPanel>
+</Grid>

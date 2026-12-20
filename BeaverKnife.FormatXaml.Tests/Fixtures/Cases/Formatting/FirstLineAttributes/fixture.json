@@ -1,0 +1,6 @@
+{
+  "options": {
+    "firstAttributeOnSameLine": false,
+    "firstLineAttributes": [ "x:Key", "x:Name" ]
+  }
+}

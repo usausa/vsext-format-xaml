@@ -1,0 +1,6 @@
+{
+  "options": {
+    "maxLineLength": 60,
+    "wrapLongElements": true
+  }
+}
