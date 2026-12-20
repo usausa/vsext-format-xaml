@@ -13,7 +13,7 @@
     <PackageId>BeaverKnife.FormatXaml.Tool</PackageId>
     <Title>Format XAML</Title>
     <Description>XAML formatter command-line tool.</Description>
-    <PackageTags>xaml formatter tools</PackageTags>
+    <PackageTags>xaml formatter maui avalonia wpf tools</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>Icon.png</PackageIcon>
   </PropertyGroup>
