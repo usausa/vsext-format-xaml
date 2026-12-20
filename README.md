@@ -1,5 +1,6 @@
 # BeaverKnife.FormatXaml
 
+[![Visual Studio Marketplace](https://img.shields.io/visual-studio-marketplace/v/machi_pon.BeaverKnife.FormatXaml.svg)](https://marketplace.visualstudio.com/items?itemName=machi_pon.BeaverKnife.FormatXaml)
 [![NuGet](https://img.shields.io/nuget/v/BeaverKnife.FormatXaml.Tool.svg)](https://www.nuget.org/packages/BeaverKnife.FormatXaml.Tool)
 
 ## What is this?
@@ -37,6 +38,8 @@ For Visual Studio 2026 18.12 or later (x64 and Arm64).
 |---|---|---|
 | Format on save | `true` | Format `.xaml` and `.axaml` files when they are saved |
 | Save timeout (ms) | `1000` | Skip formatting on save when it takes longer than this time (100-10000) |
+
+To change the settings, search for `Format XAML` in `Tools > Options`.
 
 `Ctrl+K, Ctrl+2` is also used by XAML Styler. To change it, search for `FormatDocumentCommand` in `Tools > Options > Environment > Keyboard`.
 
@@ -182,7 +185,7 @@ See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/ma
 
 ## Limitations
 
-- Files must be UTF-8 or UTF-16 with BOM. Files with a DTD are not formatted.
+- The .NET tool reads UTF-8 (with or without BOM) and UTF-16 with BOM. Files with a DTD are not formatted.
 - Up to 16M characters per file and an element depth of 512.
 - Undeclared namespace prefixes (e.g. MAUI 11 implicit namespaces) are not reported. WPF and WinUI files are handled as generic XAML.
 - The output is not compatible with XAML Styler.

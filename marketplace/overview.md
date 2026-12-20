@@ -28,6 +28,8 @@ Attribute values, text and encoding are not changed. Line endings and the end of
 - Errors are shown in the Error List, and the log in the `Format XAML` pane of the Output window
 - Supports .NET MAUI 11 (implicit namespaces and C# expressions) and Avalonia. WPF and WinUI files are handled as generic XAML
 
+To turn off formatting on save, search for `Format XAML` in `Tools > Options`.
+
 `Ctrl+K, Ctrl+2` is also used by XAML Styler. To change it, search for `FormatDocumentCommand` in `Tools > Options > Environment > Keyboard`.
 
 ## Configuration
