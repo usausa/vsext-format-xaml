@@ -1,5 +1,7 @@
 namespace BeaverKnife.FormatXaml.Core.Schemas;
 
+using System.Text.Json;
+
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 
@@ -98,6 +100,20 @@ public sealed class ConfigurationSchemaTests
     {
         Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
         Assert.NotEmpty(Resolve(json));
+    }
+
+    [Fact]
+    public void KeysFollowConfigurationKeys()
+    {
+        var keys = ConfigurationKeys.All.Append(ConfigurationKeys.Exclude).ToList();
+
+        using var configuration = JsonDocument.Parse(SchemaValidator.Read(SchemaValidator.Configuration));
+        var properties = configuration.RootElement.GetProperty("properties").EnumerateObject().Select(static x => x.Name);
+        Assert.Equal(keys.Prepend(ConfigurationKeys.Schema), properties);
+
+        using var configShow = JsonDocument.Parse(SchemaValidator.Read(SchemaValidator.ConfigShow));
+        var values = configShow.RootElement.GetProperty("$defs").GetProperty("value").GetProperty("properties").GetProperty("key").GetProperty("enum").EnumerateArray().Select(static x => x.GetString());
+        Assert.Equal(keys, values);
     }
 
     private static IReadOnlyList<Diagnostic> Resolve(string json)

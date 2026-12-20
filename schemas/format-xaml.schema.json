@@ -23,6 +23,9 @@
     "indentStyle": { "enum": [ "space", "tab" ], "default": "space" },
     "indentSize": { "type": "integer", "minimum": 1, "default": 4 },
     "tabWidth": { "type": "integer", "minimum": 1, "description": "Defaults to indentSize when indentSize is set, otherwise 4." },
+    "endOfLine": { "enum": [ "lf", "crlf", null ], "default": null, "description": "Line break of the whole file, including attribute values, comments, CDATA and xml:space=\"preserve\" elements. null keeps line breaks." },
+    "encoding": { "enum": [ "utf-8", "utf-8-bom", "utf-16le", "utf-16be", null ], "default": null, "description": "Encoding of files written by the .NET tool. The encoding in the XML declaration is updated. null keeps the encoding. Visual Studio keeps the encoding of the document." },
+    "insertFinalNewline": { "type": [ "boolean", "null" ], "default": null, "description": "true ends the file with one line break, false removes whitespace at the end of the file. null keeps the end of the file." },
     "indentElements": { "type": "boolean", "default": true, "description": "Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth." },
     "breakElements": { "type": "boolean", "default": true, "description": "Put each element on its own line in element-only content." },
     "inlineElements": {
@@ -38,14 +41,10 @@
     "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": 1 },
     "firstAttributeOnSameLine": { "type": "boolean", "default": true },
     "fillFirstLine": { "type": "boolean", "default": false, "description": "Continue the first attribute line with more attributes. Requires firstAttributeOnSameLine." },
-    "firstLineAttributes": {
-      "type": "array",
-      "items": { "type": "string", "pattern": "^\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*$" },
-      "maxItems": 1024,
-      "default": [],
-      "description": "Attribute name patterns with '*' and '?'. Matched attributes are moved to the front in this order and put on the element line of wrapped elements."
-    },
     "attributeIndent": { "enum": [ "align", "indent" ], "default": "align" },
+    "maxLineLength": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum line length in wrapped elements." },
+    "wrapLongElements": { "type": "boolean", "default": false, "description": "Also wrap elements that exceed maxLineLength on one line. Requires maxLineLength." },
+    "separateMarkupExtensions": { "type": "boolean", "default": false, "description": "Put attributes whose values are markup extensions on their own lines in wrapped elements." },
     "noWrapElements": {
       "type": "array",
       "items": { "type": "string", "pattern": "^[^\\s:]+(:[^\\s:]+)?$" },
@@ -54,8 +53,6 @@
       "description": "Element names whose attributes are not wrapped."
     },
     "rootElementWrap": { "enum": [ "default", "always", "never" ], "default": "default", "description": "Wrap the attributes of the root element by the same rules as other elements (default), always, or never. Takes precedence over wrapMode and noWrapElements." },
-    "separateMarkupExtensions": { "type": "boolean", "default": false, "description": "Put attributes whose values are markup extensions on their own lines in wrapped elements." },
-    "separateAttributeGroups": { "type": "boolean", "default": false, "description": "Break lines between attribute groups in wrapped elements. Requires attributeGroups." },
     "attributeGroups": {
       "type": "array",
       "items": { "type": "string", "pattern": "^\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*(,\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*)*$" },
@@ -63,17 +60,20 @@
       "default": [],
       "description": "Attribute groups. Each item is a comma-separated list of name patterns with '*' and '?'."
     },
+    "separateAttributeGroups": { "type": "boolean", "default": false, "description": "Break lines between attribute groups in wrapped elements. Requires attributeGroups." },
     "sortAttributes": { "type": "boolean", "default": false, "description": "Sort attributes in the order of attributeGroups. Requires attributeGroups." },
     "sortAttributesByName": { "type": "boolean", "default": false, "description": "Sort attributes matched by the same pattern by name." },
-    "maxLineLength": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum line length in wrapped elements." },
-    "wrapLongElements": { "type": "boolean", "default": false, "description": "Also wrap elements that exceed maxLineLength on one line. Requires maxLineLength." },
+    "firstLineAttributes": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*$" },
+      "maxItems": 1024,
+      "default": [],
+      "description": "Attribute name patterns with '*' and '?'. Matched attributes are moved to the front in this order and put on the element line of wrapped elements."
+    },
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
     "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },
     "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
-    "endOfLine": { "enum": [ "lf", "crlf", null ], "default": null, "description": "Line break of the whole file, including attribute values, comments, CDATA and xml:space=\"preserve\" elements. null keeps line breaks." },
-    "encoding": { "enum": [ "utf-8", "utf-8-bom", "utf-16le", "utf-16be", null ], "default": null, "description": "Encoding of files written by the .NET tool. The encoding in the XML declaration is updated. null keeps the encoding. Visual Studio keeps the encoding of the document." },
-    "insertFinalNewline": { "type": [ "boolean", "null" ], "default": null, "description": "true ends the file with one line break, false removes whitespace at the end of the file. null keeps the end of the file." },
     "exclude": {
       "type": "array",
       "items": { "type": "string", "minLength": 1, "pattern": "\\S" },

@@ -34,5 +34,5 @@ internal static class SchemaValidator
         Assert.True(result.IsValid, String.Join(Environment.NewLine, result.ValidationErrors.Select(static x => $"{x.InstanceLocation} {x.Keyword}: {x.ErrorMessage}")));
     }
 
-    private static string Read(string fileName) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Schemas", fileName));
+    public static string Read(string fileName) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Schemas", fileName));
 }

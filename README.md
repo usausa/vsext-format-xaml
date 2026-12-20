@@ -108,6 +108,9 @@ Comments and trailing commas are allowed.
   "$schema": "https://raw.githubusercontent.com/usausa/vsext-format-xaml/main/schemas/format-xaml.schema.json",
   "indentStyle": "space",
   "indentSize": 4,
+  "endOfLine": "crlf",
+  "encoding": "utf-8-bom",
+  "insertFinalNewline": true,
   "indentElements": true,
   "breakElements": true,
   "inlineElements": [ "TextBlock", "Span", "Run" ],
@@ -117,24 +120,21 @@ Comments and trailing commas are allowed.
   "maxAttributesPerLine": 1,
   "firstAttributeOnSameLine": true,
   "fillFirstLine": false,
-  "firstLineAttributes": [ "x:Key", "x:Name" ],
   "attributeIndent": "align",
-  "noWrapElements": [ "Setter" ],
-  "rootElementWrap": "always",
-  "separateMarkupExtensions": false,
-  "separateAttributeGroups": true,
-  "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
-  "sortAttributes": false,
-  "sortAttributesByName": false,
   "maxLineLength": 120,
   "wrapLongElements": false,
+  "separateMarkupExtensions": false,
+  "noWrapElements": [ "Setter" ],
+  "rootElementWrap": "always",
+  "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
+  "separateAttributeGroups": true,
+  "sortAttributes": false,
+  "sortAttributesByName": false,
+  "firstLineAttributes": [ "x:Key", "x:Name" ],
   "closingBracketOnNewLine": false,
   "spaceBeforeClosingSlash": true,
   "collapseEmptyElements": "empty",
   "commentPadding": 1,
-  "endOfLine": "crlf",
-  "encoding": "utf-8-bom",
-  "insertFinalNewline": true,
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
 ```
@@ -144,6 +144,9 @@ Comments and trailing commas are allowed.
 | `indentStyle` | `space` | `space` or `tab` |
 | `indentSize` | `4` | Indent size |
 | `tabWidth` | `indentSize` | Tab width |
+| `endOfLine` | `null` | `lf` or `crlf`. Converts all line breaks in the file, including attribute values, comments, CDATA and `xml:space="preserve"` elements (`null` keeps line breaks) |
+| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding |
+| `insertFinalNewline` | `null` | `true`: end the file with one line break, `false`: remove whitespace at the end of the file (`null` keeps the end of the file) |
 | `indentElements` | `true` | Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth |
 | `breakElements` | `true` | Put each element on its own line when the parent contains only elements, comments and whitespace |
 | `inlineElements` | `TextBlock`, `Span`, `Run` and other text elements | Element names (as written) whose content is not broken into lines |
@@ -153,24 +156,21 @@ Comments and trailing commas are allowed.
 | `maxAttributesPerLine` | `1` | Attributes per line after wrapping (`null` for unlimited) |
 | `firstAttributeOnSameLine` | `true` | Keep the first attribute on the element line |
 | `fillFirstLine` | `false` | Continue the first attribute line by the same rules as the following lines |
-| `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |
 | `attributeIndent` | `align` | `align`: align with the first attribute, `indent`: one indent from the element line |
-| `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
-| `rootElementWrap` | `default` | `default`: wrap the root element like other elements, `always`: always wrap it, `never`: put its attributes on one line. Takes precedence over `wrapMode` and `noWrapElements` |
-| `separateMarkupExtensions` | `false` | Put attributes whose values are markup extensions (start with `{`, except `{}`) on their own lines in wrapped elements |
-| `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
-| `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins |
-| `sortAttributes` | `false` | Sort attributes in the order of `attributeGroups`, then the order of patterns in the group. Requires `attributeGroups` |
-| `sortAttributesByName` | `false` | Sort attributes matched by the same pattern by name. `false` keeps the written order |
 | `maxLineLength` | `null` | Start a new line when a continuation line exceeds this length. Does not wrap elements by itself |
 | `wrapLongElements` | `false` | Also wrap elements that exceed `maxLineLength` on one line. Requires `maxLineLength` |
+| `separateMarkupExtensions` | `false` | Put attributes whose values are markup extensions (start with `{`, except `{}`) on their own lines in wrapped elements |
+| `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
+| `rootElementWrap` | `default` | `default`: wrap the root element like other elements, `always`: always wrap it, `never`: put its attributes on one line. Takes precedence over `wrapMode` and `noWrapElements` |
+| `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins |
+| `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
+| `sortAttributes` | `false` | Sort attributes in the order of `attributeGroups`, then the order of patterns in the group. Requires `attributeGroups` |
+| `sortAttributesByName` | `false` | Sort attributes matched by the same pattern by name. `false` keeps the written order |
+| `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content |
 | `commentPadding` | `null` | Number of spaces after `<!--` and before `-->` in single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
-| `endOfLine` | `null` | `lf` or `crlf`. Converts all line breaks in the file, including attribute values, comments, CDATA and `xml:space="preserve"` elements (`null` keeps line breaks) |
-| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding |
-| `insertFinalNewline` | `null` | `true`: end the file with one line break, `false`: remove whitespace at the end of the file (`null` keeps the end of the file) |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
 
 Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding` and `endOfLine`.

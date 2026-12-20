@@ -12,6 +12,12 @@ public static class ConfigurationKeys
 
     public const string TabWidth = "tabWidth";
 
+    public const string EndOfLine = "endOfLine";
+
+    public const string Encoding = "encoding";
+
+    public const string InsertFinalNewline = "insertFinalNewline";
+
     public const string IndentElements = "indentElements";
 
     public const string BreakElements = "breakElements";
@@ -30,27 +36,27 @@ public static class ConfigurationKeys
 
     public const string FillFirstLine = "fillFirstLine";
 
-    public const string FirstLineAttributes = "firstLineAttributes";
-
     public const string AttributeIndent = "attributeIndent";
+
+    public const string MaxLineLength = "maxLineLength";
+
+    public const string WrapLongElements = "wrapLongElements";
+
+    public const string SeparateMarkupExtensions = "separateMarkupExtensions";
 
     public const string NoWrapElements = "noWrapElements";
 
     public const string RootElementWrap = "rootElementWrap";
 
-    public const string SeparateMarkupExtensions = "separateMarkupExtensions";
+    public const string AttributeGroups = "attributeGroups";
 
     public const string SeparateAttributeGroups = "separateAttributeGroups";
-
-    public const string AttributeGroups = "attributeGroups";
 
     public const string SortAttributes = "sortAttributes";
 
     public const string SortAttributesByName = "sortAttributesByName";
 
-    public const string MaxLineLength = "maxLineLength";
-
-    public const string WrapLongElements = "wrapLongElements";
+    public const string FirstLineAttributes = "firstLineAttributes";
 
     public const string ClosingBracketOnNewLine = "closingBracketOnNewLine";
 
@@ -60,12 +66,6 @@ public static class ConfigurationKeys
 
     public const string CommentPadding = "commentPadding";
 
-    public const string EndOfLine = "endOfLine";
-
-    public const string Encoding = "encoding";
-
-    public const string InsertFinalNewline = "insertFinalNewline";
-
     public const string Exclude = "exclude";
 
     public static IReadOnlyList<string> All { get; } =
@@ -73,6 +73,9 @@ public static class ConfigurationKeys
         IndentStyle,
         IndentSize,
         TabWidth,
+        EndOfLine,
+        Encoding,
+        InsertFinalNewline,
         IndentElements,
         BreakElements,
         InlineElements,
@@ -82,23 +85,20 @@ public static class ConfigurationKeys
         MaxAttributesPerLine,
         FirstAttributeOnSameLine,
         FillFirstLine,
-        FirstLineAttributes,
         AttributeIndent,
-        NoWrapElements,
-        RootElementWrap,
-        SeparateMarkupExtensions,
-        SeparateAttributeGroups,
-        AttributeGroups,
-        SortAttributes,
-        SortAttributesByName,
         MaxLineLength,
         WrapLongElements,
+        SeparateMarkupExtensions,
+        NoWrapElements,
+        RootElementWrap,
+        AttributeGroups,
+        SeparateAttributeGroups,
+        SortAttributes,
+        SortAttributesByName,
+        FirstLineAttributes,
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
         CollapseEmptyElements,
-        CommentPadding,
-        EndOfLine,
-        Encoding,
-        InsertFinalNewline
+        CommentPadding
     ];
 }
