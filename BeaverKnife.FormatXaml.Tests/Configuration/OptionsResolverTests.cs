@@ -65,10 +65,13 @@ public sealed class OptionsResolverTests
         using var temp = new TempDirectory();
         temp.Write(ConfigurationKeys.FileName, """
             {
+              "firstLineAttributes": [ "x:Name", "Grid.*" ],
               "noWrapElements": [ "Setter", "clam:CategoryAxis" ],
+              "separateMarkupExtensions": true,
               "separateAttributeGroups": true,
               "attributeGroups": [ "xmlns, xmlns:*", "Grid.*", "*", "*:*" ],
               "maxLineLength": 120,
+              "wrapLongElements": true,
               "closingBracketOnNewLine": true,
               "spaceBeforeClosingSlash": false,
               "collapseEmptyElements": "whitespace"
@@ -79,10 +82,13 @@ public sealed class OptionsResolverTests
 
         Assert.Empty(result.Diagnostics);
         var options = Assert.IsType<FormatterOptions>(result.Options);
+        Assert.Equal(["x:Name", "Grid.*"], options.FirstLineAttributes);
         Assert.Equal(["Setter", "clam:CategoryAxis"], options.NoWrapElements);
+        Assert.True(options.SeparateMarkupExtensions);
         Assert.True(options.SeparateAttributeGroups);
         Assert.Equal(["xmlns, xmlns:*", "Grid.*", "*", "*:*"], options.AttributeGroups);
         Assert.Equal(120, options.MaxLineLength);
+        Assert.True(options.WrapLongElements);
         Assert.True(options.ClosingBracketOnNewLine);
         Assert.False(options.SpaceBeforeClosingSlash);
         Assert.Equal(CollapseEmptyElements.Whitespace, options.CollapseEmptyElements);
@@ -167,10 +173,28 @@ public sealed class OptionsResolverTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData(",\n  \"maxLineLength\": null")]
+    public void MaxLineLengthIsRequired(string maxLineLength)
+    {
+        using var temp = new TempDirectory();
+        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  \"wrapLongElements\": true{maxLineLength}\n}}\n");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
+        Assert.Equal(new DiagnosticLocation(config, 2, null), diagnostic.Location);
+        Assert.Contains(ConfigurationKeys.MaxLineLength, diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(ConfigurationKeys.NoWrapElements, 1025, 1)]
     [InlineData(ConfigurationKeys.InlineElements, 1025, 1)]
     [InlineData(ConfigurationKeys.AttributeGroups, 1025, 1)]
     [InlineData(ConfigurationKeys.AttributeGroups, 1, 4097)]
+    [InlineData(ConfigurationKeys.FirstLineAttributes, 1025, 1)]
     public void ListLimitsAreChecked(string key, int items, int patterns)
     {
         using var temp = new TempDirectory();
@@ -250,17 +274,23 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.NoWrapElements, "[\"\"]")]
     [InlineData(ConfigurationKeys.NoWrapElements, "[\"a b\"]")]
     [InlineData(ConfigurationKeys.NoWrapElements, "[\"a:b:c\"]")]
+    [InlineData(ConfigurationKeys.SeparateMarkupExtensions, "\"true\"")]
     [InlineData(ConfigurationKeys.SeparateAttributeGroups, "\"true\"")]
     [InlineData(ConfigurationKeys.AttributeGroups, "\"*\"")]
     [InlineData(ConfigurationKeys.AttributeGroups, "[\"a,,b\"]")]
     [InlineData(ConfigurationKeys.AttributeGroups, "[\" \"]")]
     [InlineData(ConfigurationKeys.MaxLineLength, "0")]
     [InlineData(ConfigurationKeys.MaxLineLength, "1.5")]
+    [InlineData(ConfigurationKeys.WrapLongElements, "\"true\"")]
     [InlineData(ConfigurationKeys.ClosingBracketOnNewLine, "1")]
     [InlineData(ConfigurationKeys.SpaceBeforeClosingSlash, "null")]
     [InlineData(ConfigurationKeys.CollapseEmptyElements, "\"all\"")]
     [InlineData(ConfigurationKeys.CollapseEmptyElements, "true")]
     [InlineData(ConfigurationKeys.FillFirstLine, "1")]
+    [InlineData(ConfigurationKeys.FirstLineAttributes, "\"x:Name\"")]
+    [InlineData(ConfigurationKeys.FirstLineAttributes, "[1]")]
+    [InlineData(ConfigurationKeys.FirstLineAttributes, "[\"a, b\"]")]
+    [InlineData(ConfigurationKeys.FirstLineAttributes, "[\"a b\"]")]
     [InlineData(ConfigurationKeys.SortAttributes, "\"true\"")]
     [InlineData(ConfigurationKeys.SortAttributesByName, "null")]
     [InlineData(ConfigurationKeys.IndentElements, "\"true\"")]

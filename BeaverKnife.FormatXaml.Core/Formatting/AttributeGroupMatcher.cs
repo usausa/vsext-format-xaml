@@ -77,6 +77,8 @@ public sealed class AttributeGroupMatcher
         return patterns;
     }
 
+    public static bool IsSinglePattern(string pattern) => ParseGroup(pattern) is { Count: 1 };
+
     public int GetGroup(ReadOnlySpan<char> name) => GetRank(name).Group;
 
     public AttributeRank GetRank(ReadOnlySpan<char> name)

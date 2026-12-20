@@ -14,6 +14,10 @@ public sealed class FormattingInvariantTests
         ["indent"] = static x => x with { AttributeIndent = AttributeIndent.Indent },
         ["unlimited"] = static x => x with { MaxAttributesPerLine = null },
         ["perLine3"] = static x => x with { MaxAttributesOnOneLine = 0, MaxAttributesPerLine = 3 },
+        ["markupExtensions"] = static x => x with { MaxAttributesOnOneLine = 0, MaxAttributesPerLine = 3, FillFirstLine = true, SeparateMarkupExtensions = true },
+        ["longElements"] = static x => x with { MaxAttributesOnOneLine = 4, MaxAttributesPerLine = null, MaxLineLength = 60, WrapLongElements = true },
+        ["firstLine"] = static x => x with { FirstLineAttributes = ["x:Key", "x:Name", "Grid.*"] },
+        ["firstLineNextLine"] = static x => x with { FirstAttributeOnSameLine = false, MaxAttributesPerLine = null, FirstLineAttributes = ["Name", "Text", "Content"] },
         ["tab"] = static x => x with { IndentStyle = IndentStyle.Tab },
         ["noElementLayout"] = static x => x with { IndentElements = false, BreakElements = false, MaxBlankLines = null },
         ["noBlankLines"] = static x => x with { MaxBlankLines = 0 },
@@ -61,7 +65,8 @@ public sealed class FormattingInvariantTests
         Assert.Empty(second.Edits);
 
         var (collapsedInput, before) = Collapse(fixture.Input, XamlScanner.Scan(fixture.Input, options.Dialect, token).Tokens.Span, options.CollapseEmptyElements);
-        if (!options.SortAttributes)
+        var reordered = options.SortAttributes || (options.FirstLineAttributes.Count > 0);
+        if (!reordered)
         {
             Assert.Equal(RemoveWhitespace(collapsedInput), RemoveWhitespace(output));
         }
@@ -82,7 +87,7 @@ public sealed class FormattingInvariantTests
             Assert.Equal(before[i].IsEmptyElement, after[i].IsEmptyElement);
             var expected = before[i].Attributes.Select(x => Text(fixture.Input, x.Range));
             var actual = after[i].Attributes.Select(x => Text(output, x.Range));
-            if (options.SortAttributes)
+            if (reordered)
             {
                 expected = expected.Order(StringComparer.Ordinal);
                 actual = actual.Order(StringComparer.Ordinal);

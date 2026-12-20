@@ -42,9 +42,13 @@ public sealed record FormatterOptions
 
     public bool FillFirstLine { get; init; }
 
+    public IReadOnlyList<string> FirstLineAttributes { get; init; } = [];
+
     public AttributeIndent AttributeIndent { get; init; } = AttributeIndent.Align;
 
     public IReadOnlyList<string> NoWrapElements { get; init; } = [];
+
+    public bool SeparateMarkupExtensions { get; init; }
 
     public bool SeparateAttributeGroups { get; init; }
 
@@ -55,6 +59,8 @@ public sealed record FormatterOptions
     public bool SortAttributesByName { get; init; }
 
     public int? MaxLineLength { get; init; }
+
+    public bool WrapLongElements { get; init; }
 
     public bool ClosingBracketOnNewLine { get; init; }
 

@@ -67,13 +67,16 @@ public static class OptionsResolver
         [ConfigurationKeys.MaxAttributesPerLine] = [JsonTokenType.Number, JsonTokenType.Null],
         [ConfigurationKeys.FirstAttributeOnSameLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.FillFirstLine] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.FirstLineAttributes] = [JsonTokenType.StartArray],
         [ConfigurationKeys.AttributeIndent] = [JsonTokenType.String],
         [ConfigurationKeys.NoWrapElements] = [JsonTokenType.StartArray],
+        [ConfigurationKeys.SeparateMarkupExtensions] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SeparateAttributeGroups] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.AttributeGroups] = [JsonTokenType.StartArray],
         [ConfigurationKeys.SortAttributes] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SortAttributesByName] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.MaxLineLength] = [JsonTokenType.Number, JsonTokenType.Null],
+        [ConfigurationKeys.WrapLongElements] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.CollapseEmptyElements] = [JsonTokenType.String],
@@ -128,13 +131,16 @@ public static class OptionsResolver
             (ConfigurationKeys.MaxAttributesPerLine, options.MaxAttributesPerLine is { } perLine ? FormatNumber(perLine) : Null),
             (ConfigurationKeys.FirstAttributeOnSameLine, GetName(Booleans, options.FirstAttributeOnSameLine)),
             (ConfigurationKeys.FillFirstLine, GetName(Booleans, options.FillFirstLine)),
+            (ConfigurationKeys.FirstLineAttributes, EmptyList),
             (ConfigurationKeys.AttributeIndent, GetName(AttributeIndents, options.AttributeIndent)),
             (ConfigurationKeys.NoWrapElements, EmptyList),
+            (ConfigurationKeys.SeparateMarkupExtensions, GetName(Booleans, options.SeparateMarkupExtensions)),
             (ConfigurationKeys.SeparateAttributeGroups, GetName(Booleans, options.SeparateAttributeGroups)),
             (ConfigurationKeys.AttributeGroups, EmptyList),
             (ConfigurationKeys.SortAttributes, GetName(Booleans, options.SortAttributes)),
             (ConfigurationKeys.SortAttributesByName, GetName(Booleans, options.SortAttributesByName)),
             (ConfigurationKeys.MaxLineLength, Null),
+            (ConfigurationKeys.WrapLongElements, GetName(Booleans, options.WrapLongElements)),
             (ConfigurationKeys.ClosingBracketOnNewLine, GetName(Booleans, options.ClosingBracketOnNewLine)),
             (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
             (ConfigurationKeys.CollapseEmptyElements, GetName(CollapseModes, options.CollapseEmptyElements)),
@@ -208,7 +214,7 @@ public static class OptionsResolver
                 continue;
             }
 
-            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements or ConfigurationKeys.AttributeGroups)
+            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements or ConfigurationKeys.AttributeGroups or ConfigurationKeys.FirstLineAttributes)
             {
                 if (entry.Items is not { } items)
                 {
@@ -263,6 +269,18 @@ public static class OptionsResolver
         {
             diagnostics.Add(ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{entry.Key}' exceeds {AttributeGroupMatcher.MaxGroups} items.", path, entry.Line));
             return false;
+        }
+
+        if (entry.Key == ConfigurationKeys.FirstLineAttributes)
+        {
+            var pattern = items.FirstOrDefault(static x => !AttributeGroupMatcher.IsSinglePattern(x));
+            if (pattern is not null)
+            {
+                diagnostics.Add(CreateInvalidItem(entry, pattern, path));
+                return false;
+            }
+
+            return true;
         }
 
         var patterns = 0;
@@ -322,6 +340,13 @@ public static class OptionsResolver
             ? (int?)null
             : ParseNumber(maxLineLengthValue, 1, 1, diagnostics);
 
+        var wrapLongValue = values[ConfigurationKeys.WrapLongElements];
+        var wrapLong = ParseName(wrapLongValue, Booleans, defaults.WrapLongElements, diagnostics);
+        if (wrapLong && (maxLineLength is null))
+        {
+            diagnostics.Add(CreateRequired(ConfigurationKeys.MaxLineLength, wrapLongValue));
+        }
+
         var maxBlankLinesValue = values[ConfigurationKeys.MaxBlankLines];
         var maxBlankLines = maxBlankLinesValue.Value == Null
             ? (int?)null
@@ -332,14 +357,14 @@ public static class OptionsResolver
         var groups = lists.GetValueOrDefault(ConfigurationKeys.AttributeGroups) ?? [];
         if (separate && (groups.Count == 0))
         {
-            diagnostics.Add(CreateGroupsRequired(separateValue));
+            diagnostics.Add(CreateRequired(ConfigurationKeys.AttributeGroups, separateValue));
         }
 
         var sortValue = values[ConfigurationKeys.SortAttributes];
         var sort = ParseName(sortValue, Booleans, defaults.SortAttributes, diagnostics);
         if (sort && (groups.Count == 0))
         {
-            diagnostics.Add(CreateGroupsRequired(sortValue));
+            diagnostics.Add(CreateRequired(ConfigurationKeys.AttributeGroups, sortValue));
         }
 
         return new FormatterOptions
@@ -354,13 +379,16 @@ public static class OptionsResolver
             MaxAttributesPerLine = maxAttributesPerLine,
             FirstAttributeOnSameLine = ParseName(values[ConfigurationKeys.FirstAttributeOnSameLine], Booleans, defaults.FirstAttributeOnSameLine, diagnostics),
             FillFirstLine = ParseName(values[ConfigurationKeys.FillFirstLine], Booleans, defaults.FillFirstLine, diagnostics),
+            FirstLineAttributes = lists.GetValueOrDefault(ConfigurationKeys.FirstLineAttributes) ?? [],
             AttributeIndent = ParseName(values[ConfigurationKeys.AttributeIndent], AttributeIndents, defaults.AttributeIndent, diagnostics),
             NoWrapElements = lists.GetValueOrDefault(ConfigurationKeys.NoWrapElements) ?? [],
+            SeparateMarkupExtensions = ParseName(values[ConfigurationKeys.SeparateMarkupExtensions], Booleans, defaults.SeparateMarkupExtensions, diagnostics),
             SeparateAttributeGroups = separate,
             AttributeGroups = groups,
             SortAttributes = sort,
             SortAttributesByName = ParseName(values[ConfigurationKeys.SortAttributesByName], Booleans, defaults.SortAttributesByName, diagnostics),
             MaxLineLength = maxLineLength,
+            WrapLongElements = wrapLong,
             ClosingBracketOnNewLine = ParseName(values[ConfigurationKeys.ClosingBracketOnNewLine], Booleans, defaults.ClosingBracketOnNewLine, diagnostics),
             SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
             CollapseEmptyElements = ParseName(values[ConfigurationKeys.CollapseEmptyElements], CollapseModes, defaults.CollapseEmptyElements, diagnostics),
@@ -412,8 +440,8 @@ public static class OptionsResolver
         return ConfigurationFileReader.CreateError(code, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
     }
 
-    private static Diagnostic CreateGroupsRequired(ResolvedValue value) =>
-        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{ConfigurationKeys.AttributeGroups}' is required when '{value.Key}' is true.", value.Path, value.Line);
+    private static Diagnostic CreateRequired(string key, ResolvedValue value) =>
+        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{key}' is required when '{value.Key}' is true.", value.Path, value.Line);
 
     private static Diagnostic CreateInvalidItem(ConfigurationEntry entry, string item, string path) =>
         ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{item}' for '{entry.Key}'.", path, entry.Line);

@@ -120,7 +120,7 @@ internal static class JsonReportWriter
         _ => "xml"
     };
 
-    private static string Build(Action<Utf8JsonWriter> write)
+    public static string Build(Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var json = new Utf8JsonWriter(buffer, WriterOptions))

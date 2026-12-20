@@ -37,6 +37,24 @@ public sealed class AttributeSortTests
     }
 
     [Fact]
+    public void FirstLineAttributesPrecedeSortedAttributes()
+    {
+        var options = SortOptions with { FirstLineAttributes = ["Text"] };
+
+        Assert.Equal("<Label Text=\"t\" Grid.Row=\"3\" Margin=\"2\" />", Format("<Label Margin=\"2\" Text=\"t\" Grid.Row=\"3\" />", options));
+    }
+
+    [Theory]
+    [InlineData(false, "<Label Grid.Column=\"1\" Grid.Row=\"3\" Text=\"t\" Margin=\"2\" />")]
+    [InlineData(true, "<Label Grid.Row=\"3\" Grid.Column=\"1\" Margin=\"2\" Text=\"t\" />")]
+    public void FirstLineAttributesOfSamePatternFollowSortAttributes(bool sort, string expected)
+    {
+        var options = SortOptions with { SortAttributes = sort, FirstLineAttributes = ["Grid.*"] };
+
+        Assert.Equal(expected, Format("<Label Text=\"t\" Grid.Column=\"1\" Margin=\"2\" Grid.Row=\"3\" />", options));
+    }
+
+    [Fact]
     public void ProtectedElementsAreNotSorted()
     {
         const string source = "<Grid xml:space=\"preserve\"><Label Text=\"t\" Margin=\"1\" /></Grid>";

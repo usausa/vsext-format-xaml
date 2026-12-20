@@ -139,13 +139,15 @@ internal static class XamlStylerMigrator
 
         var context = new Context(values);
         var groups = ConvertGroups((string[])values[AttributeOrderingRuleGroups].Value!);
-        if ((groups.Groups.Count > AttributeGroupMatcher.MaxGroups) || (groups.Groups.Sum(static x => x.Split(',').Length) > AttributeGroupMatcher.MaxPatterns))
+        var exceeded = (groups.Groups.Count > AttributeGroupMatcher.MaxGroups) || (groups.Groups.Sum(static x => x.Split(',').Length) > AttributeGroupMatcher.MaxPatterns);
+        if (exceeded)
         {
             diagnostics.Add(XamlStylerReader.CreateError(DiagnosticCodes.LimitExceeded, String.Format(CultureInfo.InvariantCulture, "'{0}' exceeds the limits of '{1}'.", AttributeOrderingRuleGroups, ConfigurationKeys.AttributeGroups), displayPath, values[AttributeOrderingRuleGroups].Line));
         }
 
         ConvertLayout(context);
         ConvertGroupSettings(context, groups);
+        ConvertFirstLineAttributes(context, exceeded ? null : AttributeGroupMatcher.Create(groups.Groups));
         ConvertOthers(context);
         context.Items.Sort(static (x, y) => GetIndex(x.Key).CompareTo(GetIndex(y.Key)));
         context.AddBehavior(
@@ -222,7 +224,7 @@ internal static class XamlStylerMigrator
         var indentation = (int)context[AttributeIndentation].Value!;
         if (indentation <= 0)
         {
-            context.Add(AttributeIndentation, MigrationStatus.Converted, null, (ConfigurationKeys.AttributeIndent, "align"));
+            context.Add(AttributeIndentation, MigrationStatus.Converted, null, (ConfigurationKeys.AttributeIndent, keepFirst ? "align" : "indent"));
         }
         else if ((indentation == (indentSize > 0 ? indentSize : 4)) && (tabs != true))
         {
@@ -295,25 +297,55 @@ internal static class XamlStylerMigrator
         }
     }
 
+    private static void ConvertFirstLineAttributes(Context context, AttributeGroupMatcher? groups)
+    {
+        var names = SplitList((string)context[FirstLineAttributes].Value!);
+        if (names.Count == 0)
+        {
+            context.Add(FirstLineAttributes, MigrationStatus.Ignored, SameBehavior);
+            return;
+        }
+
+        if (!(bool)context[EnableAttributeReordering].Value!)
+        {
+            context.Add(FirstLineAttributes, MigrationStatus.Ignored, "Only used with EnableAttributeReordering.");
+            return;
+        }
+
+        var byName = (bool)context[OrderAttributesByName].Value!;
+        var valid = names
+            .Where(IsAttributeName)
+            .Distinct(StringComparer.Ordinal)
+            .Take(AttributeGroupMatcher.MaxGroups)
+            .Select(x => (Name: x, Rank: groups?.GetRank(x) ?? default))
+            .OrderBy(static x => x.Rank.Group)
+            .ThenBy(static x => x.Rank.Priority)
+            .ThenBy(x => byName ? x.Name : string.Empty, StringComparer.Ordinal)
+            .Select(static x => x.Name)
+            .ToList();
+        var skipped = names.Where(static x => !IsAttributeName(x)).ToList();
+        var message = "Attributes are also moved to the front in elements that are not wrapped.";
+        if (skipped.Count > 0)
+        {
+            message += " Invalid names were skipped: " + String.Join(", ", skipped) + ".";
+        }
+
+        context.Add(FirstLineAttributes, MigrationStatus.Approximate, message, (ConfigurationKeys.FirstLineAttributes, valid));
+    }
+
+    private static bool IsAttributeName(string name) =>
+        AttributeGroupMatcher.IsSinglePattern(name) && !name.AsSpan().ContainsAny('*', '?');
+
     private static void ConvertOthers(Context context)
     {
         AddUnsupportedIf(context, RemoveDesignTimeReferences, "Design-time references are not removed.");
-        if (((string)context[FirstLineAttributes].Value!).Trim().Length == 0)
-        {
-            context.Add(FirstLineAttributes, MigrationStatus.Ignored, SameBehavior);
-        }
-        else
-        {
-            context.Add(FirstLineAttributes, MigrationStatus.Unsupported, "Attributes are not moved to the first line.");
-        }
-
         AddUnsupportedUnlessFirst(context, RootElementLineBreakRule, "The root element uses the same rules as other elements.");
         AddUnsupportedUnlessFirst(context, ReorderVsm, ChildrenNotReordered);
         AddUnsupportedIf(context, ReorderGridChildren, ChildrenNotReordered);
         AddUnsupportedIf(context, ReorderCanvasChildren, ChildrenNotReordered);
         AddUnsupportedUnlessFirst(context, ReorderSetters, ChildrenNotReordered);
-        AddUnsupportedIf(context, FormatMarkupExtension, ValuesNotChanged);
-        context.Add(NoNewLineMarkupExtensions, MigrationStatus.Ignored, "Only used by FormatMarkupExtension.");
+        context.Add(FormatMarkupExtension, MigrationStatus.Approximate, "Markup extension values are not formatted.", (ConfigurationKeys.SeparateMarkupExtensions, (bool)context[FormatMarkupExtension].Value!));
+        context.Add(NoNewLineMarkupExtensions, MigrationStatus.Ignored, "Markup extension values are not broken into lines.");
         AddUnsupportedUnlessFirst(context, ThicknessSeparator, ValuesNotChanged);
         context.Add(ThicknessAttributes, MigrationStatus.Ignored, "Only used by ThicknessSeparator.");
         context.Add(CommentPadding, MigrationStatus.Unsupported, "Comments are not changed.");

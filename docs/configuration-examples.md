@@ -115,6 +115,17 @@ Elements with more than 2 attributes are wrapped one attribute per line and alig
         Margin="4" Content="Save" />
 ```
 
+## firstLineAttributes
+
+`[ "Content" ]` moves `Content` to the front. In wrapped elements, matched attributes are put on the element line even when `firstAttributeOnSameLine` is `false`, and the other attributes start on the next line. With `"maxAttributesPerLine": null`:
+
+```xml
+<Button Content="Save"
+        Name="Save" Grid.Row="1" Margin="4" />
+```
+
+Matched attributes are moved in the order of the patterns, also in elements that are not wrapped. Each item is one pattern of `attributeGroups`.
+
 ## attributeIndent
 
 `"indent"` indents continuation lines one level from the element line instead of aligning them with the first attribute.
@@ -185,6 +196,21 @@ Elements are not broken into lines in these elements and their descendants, beca
 </StackPanel>
 ```
 
+## separateMarkupExtensions
+
+`true` puts attributes whose values are markup extensions on their own lines in wrapped elements. The first attribute stays on the element line when `firstAttributeOnSameLine` is `true`, and values that start with `{}` are not markup extensions. `"maxAttributesPerLine": null` with `"separateMarkupExtensions": true` formats the following input:
+
+```xml
+<Button Name="Save" Grid.Row="1" Command="{Binding SaveCommand}" Margin="4" Content="Save" />
+```
+
+```xml
+<Button Name="Save"
+        Grid.Row="1"
+        Command="{Binding SaveCommand}"
+        Margin="4" Content="Save" />
+```
+
 ## separateAttributeGroups / attributeGroups
 
 With `"maxAttributesPerLine": null`, a new line is started when the group changes.
@@ -236,6 +262,21 @@ Each item is a comma-separated list of patterns such as `"xmlns, xmlns:*"`. Attr
 <Button Name="Save"
         Grid.Row="1" Margin="4"
         Content="Save" />
+```
+
+## wrapLongElements
+
+`"maxLineLength": 40` with `"wrapLongElements": true` also wraps `TextBlock`, which has 2 attributes but is 41 characters long on one line. The closing bracket is not counted.
+
+```xml
+<StackPanel>
+    <Button Name="Save"
+            Grid.Row="1"
+            Margin="4"
+            Content="Save" />
+    <TextBlock Text="Title"
+               FontSize="20">Hello</TextBlock>
+</StackPanel>
 ```
 
 ## closingBracketOnNewLine

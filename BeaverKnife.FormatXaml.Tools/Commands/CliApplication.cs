@@ -20,13 +20,19 @@ internal sealed class CliApplication
 
     private const string FormatDiff = "diff";
 
+    private const string FormatSarif = "sarif";
+
+    private const string DiffUnavailable = "--format diff is only available with format --dry-run.";
+
+    private const string SarifUnavailable = "--format sarif is only available with check.";
+
     private static readonly string[] Dialects = ["auto", "xml", "maui11", "avalonia"];
 
     private readonly CliEnvironment environment;
 
     private readonly Option<string> formatOption = new("--format")
     {
-        Description = "Report format: text, json or diff.",
+        Description = "Report format: text, json, diff or sarif.",
         DefaultValueFactory = static _ => FormatText
     };
 
@@ -88,7 +94,7 @@ internal sealed class CliApplication
     {
         this.environment = environment;
 
-        formatOption.AcceptOnlyFromAmong(FormatText, FormatJson, FormatDiff);
+        formatOption.AcceptOnlyFromAmong(FormatText, FormatJson, FormatDiff, FormatSarif);
         dialectOption.AcceptOnlyFromAmong(Dialects);
 
         var checkCommand = new Command(CommandNames.Check, "Check whether files need formatting.");
@@ -209,6 +215,7 @@ internal sealed class CliApplication
             return FormatRunner.GetExitCode(result);
         }
 
+        var exitCode = FormatRunner.GetExitCode(result);
         switch (format)
         {
             case FormatJson:
@@ -218,12 +225,15 @@ internal sealed class CliApplication
                 DiffReportWriter.Write(environment.Output, result);
                 TextReportWriter.WriteErrors(environment.Error, result);
                 break;
+            case FormatSarif:
+                SarifReportWriter.Write(environment.Output, result, environment.CurrentDirectory, exitCode, ToolVersion);
+                break;
             default:
                 TextReportWriter.Write(environment.Output, result);
                 break;
         }
 
-        return FormatRunner.GetExitCode(result);
+        return exitCode;
     }
 
     private static List<string> ValidateFormat(string command, string[] paths, string format, bool formatSpecified, string? stdinFileName, bool dryRun, bool write, bool stdout)
@@ -238,7 +248,12 @@ internal sealed class CliApplication
 
         if ((format == FormatDiff) && !(isFormat && dryRun))
         {
-            errors.Add("--format diff is only available with format --dry-run.");
+            errors.Add(DiffUnavailable);
+        }
+
+        if ((format == FormatSarif) && (command != CommandNames.Check))
+        {
+            errors.Add(SarifUnavailable);
         }
 
         if (stdout && formatSpecified)
@@ -285,13 +300,20 @@ internal sealed class CliApplication
         return errors;
     }
 
+    private static string? ValidateConfigFormat(string format) => format switch
+    {
+        FormatDiff => DiffUnavailable,
+        FormatSarif => SarifUnavailable,
+        _ => null
+    };
+
     private int RunConfigShow(ParseResult parseResult)
     {
         var path = parseResult.GetValue(configPathArgument)!;
         var format = parseResult.GetValue(formatOption) ?? FormatText;
-        if (format == FormatDiff)
+        if (ValidateConfigFormat(format) is { } error)
         {
-            return WriteArgumentErrors(parseResult, ["--format diff is only available with format --dry-run."]);
+            return WriteArgumentErrors(parseResult, [error]);
         }
 
         var dialect = parseResult.GetValue(dialectOption);
@@ -322,9 +344,9 @@ internal sealed class CliApplication
     private int RunConfigMigrate(ParseResult parseResult)
     {
         var format = parseResult.GetValue(formatOption) ?? FormatText;
-        if (format == FormatDiff)
+        if (ValidateConfigFormat(format) is { } error)
         {
-            return WriteArgumentErrors(parseResult, ["--format diff is only available with format --dry-run."]);
+            return WriteArgumentErrors(parseResult, [error]);
         }
 
         var path = Path.GetFullPath(parseResult.GetValue(settingsPathArgument)!, environment.CurrentDirectory);
@@ -384,6 +406,12 @@ internal sealed class CliApplication
             .ToList();
         var command = parseResult.CommandResult.Command.Name;
         var format = GetFormat(parseResult);
+        if ((format == FormatSarif) && (command == CommandNames.Check))
+        {
+            SarifReportWriter.Write(environment.Output, new CliResult(command, [], diagnostics), environment.CurrentDirectory, ExitCodes.Error, ToolVersion);
+            return ExitCodes.Error;
+        }
+
         if (format == FormatJson)
         {
             if (command is CommandNames.Check or CommandNames.Format)

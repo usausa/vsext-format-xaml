@@ -30,9 +30,13 @@ public static class ConfigurationKeys
 
     public const string FillFirstLine = "fillFirstLine";
 
+    public const string FirstLineAttributes = "firstLineAttributes";
+
     public const string AttributeIndent = "attributeIndent";
 
     public const string NoWrapElements = "noWrapElements";
+
+    public const string SeparateMarkupExtensions = "separateMarkupExtensions";
 
     public const string SeparateAttributeGroups = "separateAttributeGroups";
 
@@ -43,6 +47,8 @@ public static class ConfigurationKeys
     public const string SortAttributesByName = "sortAttributesByName";
 
     public const string MaxLineLength = "maxLineLength";
+
+    public const string WrapLongElements = "wrapLongElements";
 
     public const string ClosingBracketOnNewLine = "closingBracketOnNewLine";
 
@@ -68,13 +74,16 @@ public static class ConfigurationKeys
         MaxAttributesPerLine,
         FirstAttributeOnSameLine,
         FillFirstLine,
+        FirstLineAttributes,
         AttributeIndent,
         NoWrapElements,
+        SeparateMarkupExtensions,
         SeparateAttributeGroups,
         AttributeGroups,
         SortAttributes,
         SortAttributesByName,
         MaxLineLength,
+        WrapLongElements,
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
         CollapseEmptyElements,

@@ -24,7 +24,8 @@ internal static class TagLayout
             LineBreak.Detect(source),
             options.IndentStyle == IndentStyle.Tab ? "\t" : new string(' ', options.IndentSize),
             options.NoWrapElements.Count > 0 ? new HashSet<string>(options.NoWrapElements, StringComparer.Ordinal) : null,
-            options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null);
+            options.SeparateAttributeGroups || options.SortAttributes ? AttributeGroupMatcher.Create(options.AttributeGroups) : null,
+            options.FirstLineAttributes.Count > 0 ? AttributeGroupMatcher.Create(options.FirstLineAttributes) : null);
         var elementLayout = ElementLayout.Create(source, tokens, options, context.LineBreak, context.IndentUnit, cancellationToken);
         for (var i = 0; i < tokens.Length; i++)
         {
@@ -71,28 +72,40 @@ internal static class TagLayout
     {
         var options = context.Options;
         var attributes = token.Attributes.AsSpan();
-        var wrap = (options.WrapMode == WrapMode.Attributes) &&
-                   (attributes.Length > options.MaxAttributesOnOneLine) &&
-                   !IsNoWrapElement(source, token, context);
-        var ranks = (context.Groups is { } groups) && (options.SortAttributes || wrap) ? GetRanks(source, attributes, groups, context) : null;
-        var order = options.SortAttributes && SortAttributes(source, attributes, ranks, context) ? context.Order : null;
+        var groups = context.Groups;
+        var ranks = (groups is not null) && options.SortAttributes ? GetRanks(source, attributes, groups, context) : null;
+        var firstLineCount = context.FirstLine is { } firstLine ? GetFirstLineCount(source, attributes, firstLine, context) : 0;
+        var order = SortAttributes(source, attributes, ranks, firstLineCount > 0 ? context.FirstLineRanks : null, context) ? context.Order : null;
 
         var linePrefix = ReadOnlySpan<char>.Empty;
         var continuation = Space;
         var continuationColumn = 0;
         var column = 0;
-        if (wrap)
+        var wrap = false;
+        if ((options.WrapMode == WrapMode.Attributes) &&
+            ((attributes.Length > options.MaxAttributesOnOneLine) || (options.WrapLongElements && (attributes.Length > 0))) &&
+            !IsNoWrapElement(source, token, context))
         {
             linePrefix = GetOutputLinePrefix(source, token.Range.Offset, edits, context);
-            continuation = GetContinuation(source, token, context, linePrefix);
-            continuationColumn = Measure(0, continuation.AsSpan(context.LineBreak.Length), options.TabWidth, false);
             column = Measure(Measure(0, linePrefix, options.TabWidth, false), source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset), options.TabWidth, false);
+            wrap = (attributes.Length > options.MaxAttributesOnOneLine) || IsLong(source, attributes, order, column, options);
+        }
+
+        if (wrap)
+        {
+            continuation = GetContinuation(source, token, context, linePrefix, firstLineCount > 0);
+            continuationColumn = Measure(0, continuation.AsSpan(context.LineBreak.Length), options.TabWidth, false);
+            if ((groups is not null) && (ranks is null))
+            {
+                ranks = GetRanks(source, attributes, groups, context);
+            }
         }
 
         var builder = order is not null ? context.Builder.Clear() : null;
         var wrapped = false;
         var onLine = 0;
         var previousGroup = -1;
+        var previousMarkupExtension = false;
         var previousEnd = token.Name.End;
         for (var i = 0; i < attributes.Length; i++)
         {
@@ -103,7 +116,8 @@ internal static class TagLayout
             if (wrap)
             {
                 var group = ranks?[index].Group ?? 0;
-                if (IsBreakBefore(i, onLine, group, previousGroup, column, text, options))
+                var markupExtension = options.SeparateMarkupExtensions && IsMarkupExtension(source, attribute.Value);
+                if (IsBreakBefore(i, firstLineCount, onLine, group, previousGroup, markupExtension || previousMarkupExtension, column, text, options))
                 {
                     separator = continuation;
                     wrapped = true;
@@ -117,6 +131,7 @@ internal static class TagLayout
                 }
 
                 previousGroup = group;
+                previousMarkupExtension = markupExtension;
             }
 
             if (builder is not null)
@@ -158,12 +173,7 @@ internal static class TagLayout
 
     private static AttributeRank[] GetRanks(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeGroupMatcher groups, LayoutContext context)
     {
-        if (context.Ranks.Length < attributes.Length)
-        {
-            context.Ranks = new AttributeRank[attributes.Length];
-            context.Order = new int[attributes.Length];
-        }
-
+        context.EnsureCapacity(attributes.Length);
         var ranks = context.Ranks;
         for (var i = 0; i < attributes.Length; i++)
         {
@@ -173,9 +183,26 @@ internal static class TagLayout
         return ranks;
     }
 
-    private static bool SortAttributes(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[]? ranks, LayoutContext context)
+    private static int GetFirstLineCount(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeGroupMatcher firstLine, LayoutContext context)
     {
-        if ((attributes.Length < 2) || (ranks is null))
+        context.EnsureCapacity(attributes.Length);
+        var ranks = context.FirstLineRanks;
+        var count = 0;
+        for (var i = 0; i < attributes.Length; i++)
+        {
+            ranks[i] = firstLine.GetGroup(source.AsSpan(attributes[i].Name.Offset, attributes[i].Name.Length));
+            if (ranks[i] < firstLine.GroupCount)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool SortAttributes(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[]? ranks, int[]? firstLineRanks, LayoutContext context)
+    {
+        if ((attributes.Length < 2) || ((ranks is null) && (firstLineRanks is null)))
         {
             return false;
         }
@@ -186,7 +213,7 @@ internal static class TagLayout
         for (var i = 0; i < attributes.Length; i++)
         {
             var j = i;
-            while ((j > 0) && (Compare(source, attributes, ranks, order[j - 1], i, byName) > 0))
+            while ((j > 0) && (Compare(source, attributes, ranks, firstLineRanks, order[j - 1], i, byName) > 0))
             {
                 order[j] = order[j - 1];
                 j--;
@@ -199,9 +226,15 @@ internal static class TagLayout
         return changed;
     }
 
-    private static int Compare(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[] ranks, int x, int y, bool byName)
+    private static int Compare(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[]? ranks, int[]? firstLineRanks, int x, int y, bool byName)
     {
-        var result = ranks[x].Group.CompareTo(ranks[y].Group);
+        var result = firstLineRanks is not null ? firstLineRanks[x].CompareTo(firstLineRanks[y]) : 0;
+        if ((result != 0) || (ranks is null))
+        {
+            return result;
+        }
+
+        result = ranks[x].Group.CompareTo(ranks[y].Group);
         if (result == 0)
         {
             result = ranks[x].Priority.CompareTo(ranks[y].Priority);
@@ -218,11 +251,36 @@ internal static class TagLayout
     private static bool IsNoWrapElement(string source, in XamlToken token, LayoutContext context) =>
         context.NoWrapElements?.Contains(source.AsSpan(token.Name.Offset, token.Name.Length)) ?? false;
 
-    private static bool IsBreakBefore(int index, int onLine, int group, int previousGroup, int column, ReadOnlySpan<char> text, FormatterOptions options)
+    private static bool IsLong(string source, ReadOnlySpan<XamlAttributeToken> attributes, int[]? order, int column, FormatterOptions options)
     {
-        if (index == 0)
+        if (!options.WrapLongElements || (options.MaxLineLength is not { } maxLength))
         {
-            return !options.FirstAttributeOnSameLine;
+            return false;
+        }
+
+        for (var i = 0; i < attributes.Length; i++)
+        {
+            ref readonly var attribute = ref attributes[order?[i] ?? i];
+            var text = source.AsSpan(attribute.Range.Offset, attribute.Range.Length);
+            if (Measure(column + 1, text, options.TabWidth, true) > maxLength)
+            {
+                return true;
+            }
+
+            column = Measure(column + 1, text, options.TabWidth, false);
+        }
+
+        return false;
+    }
+
+    private static bool IsMarkupExtension(string source, TextRange value) =>
+        (value.Length > 3) && (source[value.Offset + 1] == '{') && (source[value.Offset + 2] != '}');
+
+    private static bool IsBreakBefore(int index, int firstLineCount, int onLine, int group, int previousGroup, bool separate, int column, ReadOnlySpan<char> text, FormatterOptions options)
+    {
+        if (index <= firstLineCount)
+        {
+            return (firstLineCount > 0) ? (index == firstLineCount) : !options.FirstAttributeOnSameLine;
         }
 
         if ((index == 1) && options.FirstAttributeOnSameLine && !options.FillFirstLine)
@@ -230,7 +288,8 @@ internal static class TagLayout
             return true;
         }
 
-        return ((options.MaxAttributesPerLine is { } perLine) && (onLine >= perLine)) ||
+        return separate ||
+               ((options.MaxAttributesPerLine is { } perLine) && (onLine >= perLine)) ||
                (options.SeparateAttributeGroups && (group != previousGroup)) ||
                ((options.MaxLineLength is { } maxLength) && (Measure(column + 1, text, options.TabWidth, true) > maxLength));
     }
@@ -261,9 +320,9 @@ internal static class TagLayout
         return column;
     }
 
-    private static string GetContinuation(string source, in XamlToken token, LayoutContext context, ReadOnlySpan<char> linePrefix)
+    private static string GetContinuation(string source, in XamlToken token, LayoutContext context, ReadOnlySpan<char> linePrefix, bool firstLine)
     {
-        if ((context.Options.AttributeIndent == AttributeIndent.Align) && context.Options.FirstAttributeOnSameLine)
+        if ((context.Options.AttributeIndent == AttributeIndent.Align) && (context.Options.FirstAttributeOnSameLine || firstLine))
         {
             return context.InternAlignment(linePrefix, source.AsSpan(token.Range.Offset, token.Name.End - token.Range.Offset));
         }
@@ -344,13 +403,14 @@ internal static class TagLayout
 
         private char[] scratch = [];
 
-        public LayoutContext(FormatterOptions options, string lineBreak, string indentUnit, HashSet<string>? noWrapElements, AttributeGroupMatcher? groups)
+        public LayoutContext(FormatterOptions options, string lineBreak, string indentUnit, HashSet<string>? noWrapElements, AttributeGroupMatcher? groups, AttributeGroupMatcher? firstLine)
         {
             Options = options;
             LineBreak = lineBreak;
             IndentUnit = indentUnit;
             NoWrapElements = noWrapElements?.GetAlternateLookup<ReadOnlySpan<char>>();
             Groups = groups;
+            FirstLine = firstLine;
             stringLookup = strings.GetAlternateLookup<ReadOnlySpan<char>>();
         }
 
@@ -364,13 +424,27 @@ internal static class TagLayout
 
         public AttributeGroupMatcher? Groups { get; }
 
+        public AttributeGroupMatcher? FirstLine { get; }
+
         public StringBuilder Builder { get; } = new();
 
         public List<(string Text, int Offset, int Length)> Parts { get; } = [];
 
-        public AttributeRank[] Ranks { get; set; } = [];
+        public AttributeRank[] Ranks { get; private set; } = [];
 
-        public int[] Order { get; set; } = [];
+        public int[] FirstLineRanks { get; private set; } = [];
+
+        public int[] Order { get; private set; } = [];
+
+        public void EnsureCapacity(int length)
+        {
+            if (Order.Length < length)
+            {
+                Ranks = new AttributeRank[length];
+                FirstLineRanks = new int[length];
+                Order = new int[length];
+            }
+        }
 
         public char[] GetLinePrefixBuffer(int length)
         {

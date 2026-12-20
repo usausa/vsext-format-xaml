@@ -6,7 +6,7 @@
 
 XAML formatter for Visual Studio 2026 and the command line.  
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.  
-Attribute values, text, comments, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes`.
+Attribute values, text, comments, line endings and encoding are not changed. Attributes are reordered only with `sortAttributes` and `firstLineAttributes`.
 
 ```xml
 <!-- Before -->
@@ -48,6 +48,7 @@ dotnet tool install -g BeaverKnife.FormatXaml.Tool
 
 ```
 format-xaml check src
+format-xaml check src --format sarif > format-xaml.sarif
 format-xaml format src --dry-run --format diff
 format-xaml format src --write
 format-xaml format - --stdin-filename src/MainPage.xaml --stdout < src/MainPage.xaml
@@ -67,13 +68,15 @@ format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 | `--write` | Write formatted files |
 | `--dry-run` | Report changes without writing files |
 | `--stdout` | Write the formatted text to stdout. Requires `-` as the path |
-| `--format <text\|json\|diff>` | Report format. `diff` is only available with `format --dry-run` |
+| `--format <text\|json\|diff\|sarif>` | Report format. `diff` is only available with `format --dry-run`, and `sarif` (SARIF 2.1.0) with `check` |
 | `--dialect <auto\|xml\|maui11\|avalonia>` | XAML dialect |
 | `--exclude <pattern>` | Glob pattern of paths to exclude |
 | `--stdin-filename <path>` | Path used for configuration when reading from stdin (`-`) |
 | `--output <path>` | Write the converted configuration to a new file (`config migrate`) |
 
 `--stdout` writes the whole text in the input encoding and writes diagnostics to stderr. Nothing is written to stdout on errors. An excluded file is written as is.
+
+`--format sarif` reports a file that needs formatting as a warning (`XAMLFORMAT001`) at the first difference, and file errors as errors. Paths are relative to the current directory (`%SRCROOT%`).
 
 | Exit code | Meaning |
 |---|---|
@@ -103,13 +106,16 @@ Comments and trailing commas are allowed. The command-line options take preceden
   "maxAttributesPerLine": 1,
   "firstAttributeOnSameLine": true,
   "fillFirstLine": false,
+  "firstLineAttributes": [ "x:Key", "x:Name" ],
   "attributeIndent": "align",
   "noWrapElements": [ "Setter" ],
+  "separateMarkupExtensions": false,
   "separateAttributeGroups": true,
   "attributeGroups": [ "xmlns, xmlns:*", "x:Key, x:Name, Name", "Grid.*", "*", "*:*" ],
   "sortAttributes": false,
   "sortAttributesByName": false,
   "maxLineLength": 120,
+  "wrapLongElements": false,
   "closingBracketOnNewLine": false,
   "spaceBeforeClosingSlash": true,
   "collapseEmptyElements": "empty",
@@ -132,13 +138,16 @@ Comments and trailing commas are allowed. The command-line options take preceden
 | `maxAttributesPerLine` | `1` | Attributes per line after wrapping (`null` for unlimited) |
 | `firstAttributeOnSameLine` | `true` | Keep the first attribute on the element line |
 | `fillFirstLine` | `false` | Continue the first attribute line by the same rules as the following lines |
+| `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |
 | `attributeIndent` | `align` | `align`: align with the first attribute, `indent`: one indent from the element line |
 | `noWrapElements` | `[]` | Element names (as written, e.g. `Setter`, `x:Array`) whose attributes are put on one line |
+| `separateMarkupExtensions` | `false` | Put attributes whose values are markup extensions (start with `{`, except `{}`) on their own lines in wrapped elements |
 | `separateAttributeGroups` | `false` | Start a new line when the attribute group changes. Requires `attributeGroups` |
 | `attributeGroups` | `[]` | Comma-separated attribute name patterns per group. `*` and `?` are wildcards, and the prefix is matched separately (`*` does not match `x:Name`; use `*:*`). The most specific pattern wins |
 | `sortAttributes` | `false` | Sort attributes in the order of `attributeGroups`, then the order of patterns in the group. Requires `attributeGroups` |
 | `sortAttributesByName` | `false` | Sort attributes matched by the same pattern by name. `false` keeps the written order |
 | `maxLineLength` | `null` | Start a new line when a continuation line exceeds this length. Does not wrap elements by itself |
+| `wrapLongElements` | `false` | Also wrap elements that exceed `maxLineLength` on one line. Requires `maxLineLength` |
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content |

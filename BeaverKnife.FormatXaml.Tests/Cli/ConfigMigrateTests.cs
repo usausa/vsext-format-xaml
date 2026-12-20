@@ -50,6 +50,7 @@ public sealed class ConfigMigrateTests
         Assert.True(options.FirstAttributeOnSameLine);
         Assert.True(options.FillFirstLine);
         Assert.Equal(["Setter", "GradientStop"], options.NoWrapElements);
+        Assert.True(options.SeparateMarkupExtensions);
         Assert.True(options.SeparateAttributeGroups);
         Assert.Equal(["xmlns, xmlns:*", "x:Name, Name", "*", "*:*"], options.AttributeGroups);
         Assert.True(options.SortAttributes);
@@ -75,7 +76,7 @@ public sealed class ConfigMigrateTests
         Assert.Contains("approximate AttributeOrderingRuleGroups = [4 items] (line 8)", result.Output, StringComparison.Ordinal);
         Assert.Contains("unsupported ReorderVSM = First (line 14)", result.Output, StringComparison.Ordinal);
         Assert.Contains("ignored     ThicknessSeparator = None (line 15)", result.Output, StringComparison.Ordinal);
-        Assert.Contains("unsupported FormatMarkupExtension = true (default)", result.Output, StringComparison.Ordinal);
+        Assert.Contains("approximate FormatMarkupExtension = true (default) -> separateMarkupExtensions = true: Markup extension values are not formatted.", result.Output, StringComparison.Ordinal);
         Assert.Contains("unknown     Unknown = 1 (line 17)", result.Output, StringComparison.Ordinal);
         Assert.Contains("approximate (element layout) = always (default) -> indentElements = true, breakElements = true, maxBlankLines = null: XAML Styler also changes the whitespace in text and comments.", result.Output, StringComparison.Ordinal);
         Assert.True(result.Output.IndexOf("(element layout)", StringComparison.Ordinal) < result.Output.IndexOf("Unknown = 1", StringComparison.Ordinal));
@@ -136,6 +137,74 @@ public sealed class ConfigMigrateTests
         Assert.Equal(expected, root.GetProperty("configuration").GetProperty("collapseEmptyElements").GetString());
         var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "RemoveEndingTagOfEmptyElement");
         Assert.Equal("converted", item.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task MarkupExtensionLayoutIsConverted(string format, bool expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"FormatMarkupExtension\": {format} }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(expected, root.GetProperty("configuration").GetProperty(ConfigurationKeys.SeparateMarkupExtensions).GetBoolean());
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "FormatMarkupExtension");
+        Assert.Equal("approximate", item.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task FirstLineAttributesAreConverted()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, "{ \"FirstLineAttributes\": \"x:Name, x:Key, Grid.*, a b\" }");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(["x:Key", "x:Name"], root.GetProperty("configuration").GetProperty(ConfigurationKeys.FirstLineAttributes).EnumerateArray().Select(static x => x.GetString()));
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "FirstLineAttributes");
+        Assert.Equal("approximate", item.GetProperty("status").GetString());
+        Assert.EndsWith("Invalid names were skipped: Grid.*, a b.", item.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"x:Name\", \"EnableAttributeReordering\": false")]
+    public async Task FirstLineAttributesAreIgnored(string value)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"FirstLineAttributes\": {value} }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.False(root.GetProperty("configuration").TryGetProperty(ConfigurationKeys.FirstLineAttributes, out _));
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "FirstLineAttributes");
+        Assert.Equal("ignored", item.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("true", "align")]
+    [InlineData("false", "indent")]
+    public async Task AttributeIndentationDependsOnFirstAttribute(string keepFirst, string expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"KeepFirstAttributeOnSameLine\": {keepFirst}, \"AttributeIndentation\": 0 }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        Assert.Equal(expected, document.RootElement.GetProperty("configuration").GetProperty(ConfigurationKeys.AttributeIndent).GetString());
     }
 
     [Fact]

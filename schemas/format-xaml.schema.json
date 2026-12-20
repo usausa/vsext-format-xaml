@@ -12,6 +12,10 @@
     {
       "if": { "properties": { "sortAttributes": { "const": true } }, "required": [ "sortAttributes" ] },
       "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] }
+    },
+    {
+      "if": { "properties": { "wrapLongElements": { "const": true } }, "required": [ "wrapLongElements" ] },
+      "then": { "properties": { "maxLineLength": { "type": "integer" } }, "required": [ "maxLineLength" ] }
     }
   ],
   "properties": {
@@ -34,6 +38,13 @@
     "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": 1 },
     "firstAttributeOnSameLine": { "type": "boolean", "default": true },
     "fillFirstLine": { "type": "boolean", "default": false, "description": "Continue the first attribute line with more attributes. Requires firstAttributeOnSameLine." },
+    "firstLineAttributes": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*$" },
+      "maxItems": 1024,
+      "default": [],
+      "description": "Attribute name patterns with '*' and '?'. Matched attributes are moved to the front in this order and put on the element line of wrapped elements."
+    },
     "attributeIndent": { "enum": [ "align", "indent" ], "default": "align" },
     "noWrapElements": {
       "type": "array",
@@ -42,6 +53,7 @@
       "default": [],
       "description": "Element names whose attributes are not wrapped."
     },
+    "separateMarkupExtensions": { "type": "boolean", "default": false, "description": "Put attributes whose values are markup extensions on their own lines in wrapped elements." },
     "separateAttributeGroups": { "type": "boolean", "default": false, "description": "Break lines between attribute groups in wrapped elements. Requires attributeGroups." },
     "attributeGroups": {
       "type": "array",
@@ -53,6 +65,7 @@
     "sortAttributes": { "type": "boolean", "default": false, "description": "Sort attributes in the order of attributeGroups. Requires attributeGroups." },
     "sortAttributesByName": { "type": "boolean", "default": false, "description": "Sort attributes matched by the same pattern by name." },
     "maxLineLength": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum line length in wrapped elements." },
+    "wrapLongElements": { "type": "boolean", "default": false, "description": "Also wrap elements that exceed maxLineLength on one line. Requires maxLineLength." },
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
     "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },

@@ -92,6 +92,16 @@ public static class XamlFormatter
             throw new ArgumentException("AttributeGroups is required when SortAttributes is enabled.", nameof(options));
         }
 
+        if (options.WrapLongElements && (options.MaxLineLength is null))
+        {
+            throw new ArgumentException("MaxLineLength is required when WrapLongElements is enabled.", nameof(options));
+        }
+
+        if ((options.FirstLineAttributes.Count > AttributeGroupMatcher.MaxGroups) || !options.FirstLineAttributes.All(AttributeGroupMatcher.IsSinglePattern))
+        {
+            throw new ArgumentException("Invalid pattern in FirstLineAttributes.", nameof(options));
+        }
+
         AttributeGroupMatcher.Create(options.AttributeGroups);
     }
 
