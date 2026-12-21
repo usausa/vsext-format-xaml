@@ -106,9 +106,29 @@ public static class XamlFormatter
             throw new ArgumentException("MaxLineLength is required when WrapLongElements is enabled.", nameof(options));
         }
 
-        if ((options.FirstLineAttributes.Count > AttributeGroupMatcher.MaxGroups) || !options.FirstLineAttributes.All(AttributeGroupMatcher.IsSinglePattern))
+        if (!IsValidPatterns(options.FirstLineAttributes))
         {
             throw new ArgumentException("Invalid pattern in FirstLineAttributes.", nameof(options));
+        }
+
+        if ((options.WrapMarkupExtensions != MarkupExtensionWrap.None) && !options.FormatMarkupExtensions)
+        {
+            throw new ArgumentException("FormatMarkupExtensions is required when WrapMarkupExtensions is enabled.", nameof(options));
+        }
+
+        if ((options.WrapMarkupExtensions == MarkupExtensionWrap.LongLines) && (options.MaxLineLength is null))
+        {
+            throw new ArgumentException("MaxLineLength is required when WrapMarkupExtensions is LongLines.", nameof(options));
+        }
+
+        if (!IsValidElementNames(options.NoWrapMarkupExtensions))
+        {
+            throw new ArgumentException("Invalid name in NoWrapMarkupExtensions.", nameof(options));
+        }
+
+        if (!IsValidPatterns(options.ThicknessAttributes))
+        {
+            throw new ArgumentException("Invalid pattern in ThicknessAttributes.", nameof(options));
         }
 
         AttributeGroupMatcher.Create(options.AttributeGroups);
@@ -116,6 +136,9 @@ public static class XamlFormatter
 
     private static bool IsValidElementNames(IReadOnlyList<string> names) =>
         (names.Count <= XamlNames.MaxElementNames) && names.All(XamlNames.IsValidElementName);
+
+    private static bool IsValidPatterns(IReadOnlyList<string> patterns) =>
+        (patterns.Count <= AttributeGroupMatcher.MaxGroups) && patterns.All(AttributeGroupMatcher.IsSinglePattern);
 
     internal static bool IsSafe(string source, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, bool lineBreaksConverted, CancellationToken cancellationToken)
     {
@@ -125,8 +148,10 @@ public static class XamlFormatter
         }
 
         var lineBreak = LineBreak.Get(options.EndOfLine);
+        var formatter = AttributeValueFormatter.Create(options);
         Dictionary<int, int>? regions = null;
         Dictionary<int, int>? collapses = null;
+        var valueToken = 0;
         var rescan = lineBreaksConverted;
         string? checkedReplacement = null;
         foreach (ref readonly var edit in edits)
@@ -175,15 +200,19 @@ public static class XamlFormatter
                 return false;
             }
 
-            if (!regions.TryGetValue(edit.Offset, out var end) || (end != editEnd))
+            if (regions.TryGetValue(edit.Offset, out var end) && (end == editEnd))
+            {
+                rescan = true;
+                continue;
+            }
+
+            if ((formatter is null) || !IsValueEdit(source, tokens, formatter, edit, ref valueToken))
             {
                 return false;
             }
-
-            rescan = true;
         }
 
-        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, new Comparison(lineBreaksConverted, options.CommentPadding is not null), cancellationToken);
+        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, new Comparison(lineBreaksConverted, options.CommentPadding is not null, formatter), cancellationToken);
     }
 
     private static bool IsAfterHyphenBeforeCommentEnd(string source, int offset, int end) =>
@@ -201,6 +230,32 @@ public static class XamlFormatter
         }
 
         return regions;
+    }
+
+    private static bool IsValueEdit(string source, ReadOnlySpan<XamlToken> tokens, AttributeValueFormatter formatter, in TextEdit edit, ref int index)
+    {
+        while ((index < tokens.Length) && (tokens[index].Range.End <= edit.Offset))
+        {
+            index++;
+        }
+
+        if ((index == tokens.Length) || (tokens[index].Kind != XamlTokenKind.StartTag) || tokens[index].IsProtected)
+        {
+            return false;
+        }
+
+        ref readonly var token = ref tokens[index];
+        foreach (ref readonly var attribute in token.Attributes.AsSpan())
+        {
+            if (attribute.Value.Offset + 1 == edit.Offset)
+            {
+                return (attribute.Value.End - 1 == edit.Offset + edit.Length) &&
+                    (formatter.GetKind(source, token, attribute) != AttributeValueKind.None) &&
+                    formatter.IsEquivalent(source, token, attribute, edit.Replacement);
+            }
+        }
+
+        return false;
     }
 
     private static Dictionary<int, int> GetCollapseRegions(string source, ReadOnlySpan<XamlToken> tokens)
@@ -272,7 +327,7 @@ public static class XamlFormatter
             var collapsed = !before.IsEmptyElement && after.IsEmptyElement;
             if (((before.IsEmptyElement != after.IsEmptyElement) && !collapsed) ||
                 !source.AsSpan(before.Range.Offset, before.Name.End - before.Range.Offset).SequenceEqual(output.AsSpan(after.Range.Offset, after.Name.End - after.Range.Offset)) ||
-                !AreAttributesEquivalent(source, before.Attributes.AsSpan(), output, after.Attributes.AsSpan(), comparison.IgnoreLineBreaks))
+                !AreAttributesEquivalent(source, before, output, after, comparison))
             {
                 return false;
             }
@@ -304,8 +359,10 @@ public static class XamlFormatter
     }
 
     [SkipLocalsInit]
-    private static bool AreAttributesEquivalent(string source, ReadOnlySpan<XamlAttributeToken> before, string output, ReadOnlySpan<XamlAttributeToken> after, bool ignoreLineBreaks)
+    private static bool AreAttributesEquivalent(string source, in XamlToken beforeToken, string output, in XamlToken afterToken, Comparison comparison)
     {
+        var before = beforeToken.Attributes.AsSpan();
+        var after = afterToken.Attributes.AsSpan();
         var count = before.Length;
         if (count != after.Length)
         {
@@ -315,7 +372,7 @@ public static class XamlFormatter
         var same = true;
         for (var i = 0; same && (i < count); i++)
         {
-            same = AreEqual(GetText(source, before[i].Range), GetText(output, after[i].Range), ignoreLineBreaks);
+            same = AreAttributesEqual(source, beforeToken, before[i], output, after[i], comparison);
         }
 
         if (same)
@@ -325,11 +382,11 @@ public static class XamlFormatter
 
         var left = count <= MaxStackAttributes ? stackalloc int[MaxStackAttributes] : new int[count];
         var right = count <= MaxStackAttributes ? stackalloc int[MaxStackAttributes] : new int[count];
-        SortByText(source, before, left[..count]);
-        SortByText(output, after, right[..count]);
+        SortByName(source, before, left[..count]);
+        SortByName(output, after, right[..count]);
         for (var i = 0; i < count; i++)
         {
-            if (!AreEqual(GetText(source, before[left[i]].Range), GetText(output, after[right[i]].Range), ignoreLineBreaks))
+            if (!AreAttributesEqual(source, beforeToken, before[left[i]], output, after[right[i]], comparison))
             {
                 return false;
             }
@@ -337,6 +394,22 @@ public static class XamlFormatter
 
         return true;
     }
+
+    private static bool AreAttributesEqual(string source, in XamlToken token, in XamlAttributeToken before, string output, in XamlAttributeToken after, Comparison comparison)
+    {
+        if (AreEqual(GetText(source, before.Range), GetText(output, after.Range), comparison.IgnoreLineBreaks))
+        {
+            return true;
+        }
+
+        return (comparison.Values is { } values) &&
+               AreEqual(GetHead(source, before), GetHead(output, after), comparison.IgnoreLineBreaks) &&
+               (source[before.Value.End - 1] == output[after.Value.End - 1]) &&
+               values.IsEquivalent(source, token, before, output.AsSpan(after.Value.Offset + 1, after.Value.Length - 2));
+    }
+
+    private static ReadOnlySpan<char> GetHead(string text, in XamlAttributeToken attribute) =>
+        text.AsSpan(attribute.Name.Offset, attribute.Value.Offset + 1 - attribute.Name.Offset);
 
     private static bool AreEqual(ReadOnlySpan<char> x, ReadOnlySpan<char> y, bool ignoreLineBreaks)
     {
@@ -370,13 +443,13 @@ public static class XamlFormatter
     private static ReadOnlySpan<char> GetCommentBody(ReadOnlySpan<char> comment) =>
         comment[CommentStart.Length..^CommentEnd.Length].Trim(" \t");
 
-    private static void SortByText(string text, ReadOnlySpan<XamlAttributeToken> attributes, Span<int> order)
+    private static void SortByName(string text, ReadOnlySpan<XamlAttributeToken> attributes, Span<int> order)
     {
         for (var i = 0; i < order.Length; i++)
         {
-            var value = GetText(text, attributes[i].Range);
+            var name = GetText(text, attributes[i].Name);
             var j = i;
-            while ((j > 0) && (GetText(text, attributes[order[j - 1]].Range).SequenceCompareTo(value) > 0))
+            while ((j > 0) && (GetText(text, attributes[order[j - 1]].Name).SequenceCompareTo(name) > 0))
             {
                 order[j] = order[j - 1];
                 j--;
@@ -392,5 +465,5 @@ public static class XamlFormatter
 
     private static FormatResult Fail(FormatStatus status, Diagnostic diagnostic) => new(status, [], [diagnostic]);
 
-    private readonly record struct Comparison(bool IgnoreLineBreaks, bool IgnoreCommentPadding);
+    private readonly record struct Comparison(bool IgnoreLineBreaks, bool IgnoreCommentPadding, AttributeValueFormatter? Values);
 }

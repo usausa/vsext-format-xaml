@@ -53,6 +53,10 @@ public sealed class ConfigMigrateTests
         Assert.True(options.FillFirstLine);
         Assert.Equal(["Setter", "GradientStop"], options.NoWrapElements);
         Assert.True(options.SeparateMarkupExtensions);
+        Assert.True(options.FormatMarkupExtensions);
+        Assert.Equal(MarkupExtensionWrap.Always, options.WrapMarkupExtensions);
+        Assert.Equal(["Binding"], options.NoWrapMarkupExtensions);
+        Assert.Empty(options.ThicknessAttributes);
         Assert.True(options.SeparateAttributeGroups);
         Assert.Equal(["xmlns, xmlns:*", "x:Name, Name", "*", "*:*"], options.AttributeGroups);
         Assert.True(options.SortAttributes);
@@ -79,7 +83,9 @@ public sealed class ConfigMigrateTests
         Assert.Contains("approximate AttributeOrderingRuleGroups = [4 items] (line 8)", result.Output, StringComparison.Ordinal);
         Assert.Contains("unsupported ReorderVSM = First (line 14)", result.Output, StringComparison.Ordinal);
         Assert.Contains("ignored     ThicknessSeparator = None (line 15)", result.Output, StringComparison.Ordinal);
-        Assert.Contains("approximate FormatMarkupExtension = true (default) -> separateMarkupExtensions = true: Markup extension values are not formatted.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("ignored     ThicknessAttributes = \"Margin, Padding, BorderThickness, ThumbnailClipMargin\" (default): Only converted with ThicknessSeparator Comma.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("approximate FormatMarkupExtension = true (default) -> formatMarkupExtensions = true, wrapMarkupExtensions = \"always\", separateMarkupExtensions = true: Values that cannot be parsed are not changed. x:Bind values and x: attributes are kept on one line.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("converted   NoNewLineMarkupExtensions = \"x:Bind, Binding\" (default) -> noWrapMarkupExtensions = [1 items]", result.Output, StringComparison.Ordinal);
         Assert.Contains("unknown     Unknown = 1 (line 17)", result.Output, StringComparison.Ordinal);
         Assert.Contains("approximate (element layout) = always (default) -> indentElements = true, breakElements = true, maxBlankLines = null: XAML Styler also changes the whitespace in text and comments.", result.Output, StringComparison.Ordinal);
         Assert.True(result.Output.IndexOf("(element layout)", StringComparison.Ordinal) < result.Output.IndexOf("Unknown = 1", StringComparison.Ordinal));
@@ -143,9 +149,9 @@ public sealed class ConfigMigrateTests
     }
 
     [Theory]
-    [InlineData("true", true)]
-    [InlineData("false", false)]
-    public async Task MarkupExtensionLayoutIsConverted(string format, bool expected)
+    [InlineData("true", "always", true)]
+    [InlineData("false", "none", false)]
+    public async Task MarkupExtensionLayoutIsConverted(string format, string wrap, bool separate)
     {
         using var temp = new TempDirectory();
         temp.Write(SettingsFileName, $"{{ \"FormatMarkupExtension\": {format} }}");
@@ -155,9 +161,83 @@ public sealed class ConfigMigrateTests
         Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(result.Output);
         var root = document.RootElement;
-        Assert.Equal(expected, root.GetProperty("configuration").GetProperty(ConfigurationKeys.SeparateMarkupExtensions).GetBoolean());
+        var configuration = root.GetProperty("configuration");
+        Assert.True(configuration.GetProperty(ConfigurationKeys.FormatMarkupExtensions).GetBoolean());
+        Assert.Equal(wrap, configuration.GetProperty(ConfigurationKeys.WrapMarkupExtensions).GetString());
+        Assert.Equal(separate, configuration.GetProperty(ConfigurationKeys.SeparateMarkupExtensions).GetBoolean());
         var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "FormatMarkupExtension");
         Assert.Equal("approximate", item.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task NoNewLineMarkupExtensionsAreConverted()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, "{ \"NoNewLineMarkupExtensions\": \"x:Bind, Binding, StaticResource, Binding, a b\" }");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(["Binding", "StaticResource"], root.GetProperty("configuration").GetProperty(ConfigurationKeys.NoWrapMarkupExtensions).EnumerateArray().Select(static x => x.GetString()));
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "NoNewLineMarkupExtensions");
+        Assert.Equal("approximate", item.GetProperty("status").GetString());
+        Assert.Equal("Invalid names were skipped: a b.", item.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task NoNewLineMarkupExtensionsAreIgnoredWithoutFormatting()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, "{ \"FormatMarkupExtension\": false, \"NoNewLineMarkupExtensions\": \"Binding\" }");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.False(root.GetProperty("configuration").TryGetProperty(ConfigurationKeys.NoWrapMarkupExtensions, out _));
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "NoNewLineMarkupExtensions");
+        Assert.Equal("ignored", item.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("\"None\"", "ignored", false)]
+    [InlineData("\"Space\"", "unsupported", false)]
+    [InlineData("\"Comma\"", "approximate", true)]
+    public async Task ThicknessSeparatorIsConverted(string separator, string status, bool converted)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"ThicknessSeparator\": {separator} }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        SchemaValidator.AssertValid(SchemaValidator.ConfigMigrate, result.Output);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(converted, root.GetProperty("configuration").TryGetProperty(ConfigurationKeys.ThicknessAttributes, out _));
+        var items = root.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(status, items.Single(static x => x.GetProperty("key").GetString() == "ThicknessSeparator").GetProperty("status").GetString());
+        Assert.Equal(converted ? "converted" : "ignored", items.Single(static x => x.GetProperty("key").GetString() == "ThicknessAttributes").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task ThicknessAttributesAreConverted()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, "{ \"ThicknessAttributes\": \"Margin, Padding, Margin, *Thickness, a b\" }");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(["Margin", "Padding"], root.GetProperty("configuration").GetProperty(ConfigurationKeys.ThicknessAttributes).EnumerateArray().Select(static x => x.GetString()));
+        var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "ThicknessAttributes");
+        Assert.Equal("approximate", item.GetProperty("status").GetString());
+        Assert.Equal("Invalid names were skipped: *Thickness, a b.", item.GetProperty("message").GetString());
     }
 
     [Theory]
@@ -258,6 +338,7 @@ public sealed class ConfigMigrateTests
         var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
 
         Assert.Equal(0, result.ExitCode);
+        SchemaValidator.AssertValid(SchemaValidator.ConfigMigrate, result.Output);
         using var document = JsonDocument.Parse(result.Output);
         var configuration = document.RootElement.GetProperty("configuration");
         Assert.Equal(2, configuration.GetProperty(ConfigurationKeys.MaxAttributesOnOneLine).GetInt32());
@@ -265,6 +346,10 @@ public sealed class ConfigMigrateTests
         Assert.Equal(10, configuration.GetProperty(ConfigurationKeys.NoWrapElements).GetArrayLength());
         Assert.Equal(11, configuration.GetProperty(ConfigurationKeys.AttributeGroups).GetArrayLength());
         Assert.True(configuration.GetProperty(ConfigurationKeys.SortAttributes).GetBoolean());
+        Assert.True(configuration.GetProperty(ConfigurationKeys.FormatMarkupExtensions).GetBoolean());
+        Assert.Equal("always", configuration.GetProperty(ConfigurationKeys.WrapMarkupExtensions).GetString());
+        Assert.Equal(["Binding"], configuration.GetProperty(ConfigurationKeys.NoWrapMarkupExtensions).EnumerateArray().Select(static x => x.GetString()));
+        Assert.Equal(["Margin", "Padding", "BorderThickness", "ThumbnailClipMargin"], configuration.GetProperty(ConfigurationKeys.ThicknessAttributes).EnumerateArray().Select(static x => x.GetString()));
         Assert.False(configuration.TryGetProperty(ConfigurationKeys.IndentSize, out _));
         var item = document.RootElement.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "ReorderVSM");
         Assert.Equal("Last", item.GetProperty("value").GetString());

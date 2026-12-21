@@ -46,7 +46,10 @@ internal static class XamlStylerMigrator
     private const string SameBehavior = "Same as this tool.";
     private const string VisualStudioSetting = "Uses the Visual Studio setting.";
     private const string ChildrenNotReordered = "Child elements are not reordered.";
-    private const string ValuesNotChanged = "Attribute values are not changed.";
+    private const string ValuesNotParsed = "Values that cannot be parsed are not changed.";
+
+    private const string BindExtension = "x:Bind";
+    private const int CommaSeparator = 2;
 
     private static readonly string[] RootElementWraps = ["default", "always", "never"];
 
@@ -353,15 +356,60 @@ internal static class XamlStylerMigrator
         AddUnsupportedIf(context, ReorderGridChildren, ChildrenNotReordered);
         AddUnsupportedIf(context, ReorderCanvasChildren, ChildrenNotReordered);
         AddUnsupportedUnlessFirst(context, ReorderSetters, ChildrenNotReordered);
-        context.Add(FormatMarkupExtension, MigrationStatus.Approximate, "Markup extension values are not formatted.", (ConfigurationKeys.SeparateMarkupExtensions, (bool)context[FormatMarkupExtension].Value!));
-        context.Add(NoNewLineMarkupExtensions, MigrationStatus.Ignored, "Markup extension values are not broken into lines.");
-        AddUnsupportedUnlessFirst(context, ThicknessSeparator, ValuesNotChanged);
-        context.Add(ThicknessAttributes, MigrationStatus.Ignored, "Only used by ThicknessSeparator.");
+        ConvertMarkupExtensions(context);
+        ConvertThickness(context);
         context.Add(CommentPadding, MigrationStatus.Approximate, "Multi-line comments and #region comments are not changed.", (ConfigurationKeys.CommentPadding, Math.Max(0, (int)context[CommentPadding].Value!)));
         context.Add(FormatOnSave, MigrationStatus.Ignored, "Set 'Format on save' in the Visual Studio extension.");
         context.Add(SaveAndCloseOnFormat, MigrationStatus.Ignored, "Not used by this tool.");
         AddUnsupportedIf(context, IgnoreDesignTimeReferencePrefix, "Prefixes are not ignored when matching attribute groups.");
         AddUnsupportedIf(context, SuppressProcessing, "Use 'exclude' to skip files.");
+    }
+
+    private static void ConvertMarkupExtensions(Context context)
+    {
+        var format = (bool)context[FormatMarkupExtension].Value!;
+        context.Add(
+            FormatMarkupExtension,
+            MigrationStatus.Approximate,
+            format ? ValuesNotParsed + " x:Bind values and x: attributes are kept on one line." : ValuesNotParsed,
+            (ConfigurationKeys.FormatMarkupExtensions, true),
+            (ConfigurationKeys.WrapMarkupExtensions, format ? "always" : "none"),
+            (ConfigurationKeys.SeparateMarkupExtensions, format));
+
+        if (!format)
+        {
+            context.Add(NoNewLineMarkupExtensions, MigrationStatus.Ignored, "Only used with FormatMarkupExtension.");
+            return;
+        }
+
+        var names = SplitList((string)context[NoNewLineMarkupExtensions].Value!);
+        var valid = names.Where(static x => XamlNames.IsValidElementName(x) && (x != BindExtension)).Distinct(StringComparer.Ordinal).Take(XamlNames.MaxElementNames).ToList();
+        var skipped = names.Where(static x => !XamlNames.IsValidElementName(x)).ToList();
+        context.Add(
+            NoNewLineMarkupExtensions,
+            skipped.Count == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
+            skipped.Count == 0 ? null : "Invalid names were skipped: " + String.Join(", ", skipped) + ".",
+            (ConfigurationKeys.NoWrapMarkupExtensions, valid));
+    }
+
+    private static void ConvertThickness(Context context)
+    {
+        if ((int)context[ThicknessSeparator].Value! != CommaSeparator)
+        {
+            AddUnsupportedUnlessFirst(context, ThicknessSeparator, "Separators are not converted.");
+            context.Add(ThicknessAttributes, MigrationStatus.Ignored, "Only converted with ThicknessSeparator Comma.");
+            return;
+        }
+
+        context.Add(ThicknessSeparator, MigrationStatus.Approximate, "Separators are not converted, and only spaces around commas are removed.");
+        var names = SplitList((string)context[ThicknessAttributes].Value!);
+        var valid = names.Where(IsAttributeName).Distinct(StringComparer.Ordinal).Take(AttributeGroupMatcher.MaxGroups).ToList();
+        var skipped = names.Where(static x => !IsAttributeName(x)).ToList();
+        context.Add(
+            ThicknessAttributes,
+            skipped.Count == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
+            skipped.Count == 0 ? null : "Invalid names were skipped: " + String.Join(", ", skipped) + ".",
+            (ConfigurationKeys.ThicknessAttributes, valid));
     }
 
     private static void AddUnsupportedIf(Context context, string name, string message)

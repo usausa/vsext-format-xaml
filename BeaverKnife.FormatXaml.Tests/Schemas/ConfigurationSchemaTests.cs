@@ -32,6 +32,12 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "endOfLine": "lf", "encoding": "utf-8", "insertFinalNewline": true }""")]
     [InlineData("""{ "endOfLine": "crlf", "encoding": "utf-16be", "insertFinalNewline": false }""")]
     [InlineData("""{ "endOfLine": null, "encoding": null, "insertFinalNewline": null }""")]
+    [InlineData("""{ "formatMarkupExtensions": true }""")]
+    [InlineData("""{ "formatMarkupExtensions": false, "wrapMarkupExtensions": "none" }""")]
+    [InlineData("""{ "formatMarkupExtensions": true, "wrapMarkupExtensions": "always", "noWrapMarkupExtensions": [ "Binding", "x:Bind" ] }""")]
+    [InlineData("""{ "maxLineLength": 120, "formatMarkupExtensions": true, "wrapMarkupExtensions": "long", "noWrapMarkupExtensions": [] }""")]
+    [InlineData("""{ "thicknessAttributes": [ "Margin", "*Padding", " Border?hickness " ] }""")]
+    [InlineData("""{ "thicknessAttributes": [] }""")]
     public void ValidExamplesAreAccepted(string json)
     {
         Assert.True(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);
@@ -99,6 +105,18 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "encoding": "utf-16" }""")]
     [InlineData("""{ "insertFinalNewline": "true" }""")]
     [InlineData("""{ "insertFinalNewline": 1 }""")]
+    [InlineData("""{ "formatMarkupExtensions": "true" }""")]
+    [InlineData("""{ "wrapMarkupExtensions": "always" }""")]
+    [InlineData("""{ "formatMarkupExtensions": false, "wrapMarkupExtensions": "always" }""")]
+    [InlineData("""{ "formatMarkupExtensions": true, "wrapMarkupExtensions": "long" }""")]
+    [InlineData("""{ "formatMarkupExtensions": true, "wrapMarkupExtensions": "long", "maxLineLength": null }""")]
+    [InlineData("""{ "formatMarkupExtensions": true, "wrapMarkupExtensions": "Always" }""")]
+    [InlineData("""{ "formatMarkupExtensions": true, "wrapMarkupExtensions": null }""")]
+    [InlineData("""{ "noWrapMarkupExtensions": "Binding" }""")]
+    [InlineData("""{ "noWrapMarkupExtensions": [ "a b" ] }""")]
+    [InlineData("""{ "thicknessAttributes": "Margin" }""")]
+    [InlineData("""{ "thicknessAttributes": [ "Margin, Padding" ] }""")]
+    [InlineData("""{ "thicknessAttributes": [ "" ] }""")]
     public void InvalidExamplesAreRejected(string json)
     {
         Assert.False(SchemaValidator.Create(SchemaValidator.Configuration).Validate(json).IsValid);

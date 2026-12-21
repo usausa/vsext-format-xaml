@@ -66,6 +66,14 @@ public static class ConfigurationKeys
 
     public const string CollapseEmptyElements = "collapseEmptyElements";
 
+    public const string FormatMarkupExtensions = "formatMarkupExtensions";
+
+    public const string WrapMarkupExtensions = "wrapMarkupExtensions";
+
+    public const string NoWrapMarkupExtensions = "noWrapMarkupExtensions";
+
+    public const string ThicknessAttributes = "thicknessAttributes";
+
     public const string CommentPadding = "commentPadding";
 
     public const string Exclude = "exclude";
@@ -102,6 +110,10 @@ public static class ConfigurationKeys
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
         CollapseEmptyElements,
+        FormatMarkupExtensions,
+        WrapMarkupExtensions,
+        NoWrapMarkupExtensions,
+        ThicknessAttributes,
         CommentPadding
     ];
 }

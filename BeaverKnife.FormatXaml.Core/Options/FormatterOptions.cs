@@ -18,6 +18,8 @@ public sealed record FormatterOptions
         "AnchoredBlock"
     ];
 
+    public static IReadOnlyList<string> DefaultNoWrapMarkupExtensions { get; } = ["Binding"];
+
     public static FormatterOptions Default { get; } = new();
 
     public bool IndentElements { get; init; } = true;
@@ -67,6 +69,14 @@ public sealed record FormatterOptions
     public bool SpaceBeforeClosingSlash { get; init; } = true;
 
     public CollapseEmptyElements CollapseEmptyElements { get; init; } = CollapseEmptyElements.Empty;
+
+    public bool FormatMarkupExtensions { get; init; }
+
+    public MarkupExtensionWrap WrapMarkupExtensions { get; init; }
+
+    public IReadOnlyList<string> NoWrapMarkupExtensions { get; init; } = DefaultNoWrapMarkupExtensions;
+
+    public IReadOnlyList<string> ThicknessAttributes { get; init; } = [];
 
     public int? CommentPadding { get; init; }
 

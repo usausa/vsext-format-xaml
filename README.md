@@ -7,7 +7,7 @@
 
 XAML formatter for Visual Studio 2026 and the command line.  
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.  
-Attribute values and text are not changed. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
+Text is not changed. In attribute values, only spaces are changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
 
 ```xml
 <!-- Before -->
@@ -138,6 +138,10 @@ Comments and trailing commas are allowed.
   "closingBracketOnNewLine": false,
   "spaceBeforeClosingSlash": true,
   "collapseEmptyElements": "empty",
+  "formatMarkupExtensions": true,
+  "wrapMarkupExtensions": "long",
+  "noWrapMarkupExtensions": [ "Binding" ],
+  "thicknessAttributes": [ "Margin", "Padding", "BorderThickness" ],
   "commentPadding": 1,
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
@@ -175,10 +179,14 @@ Comments and trailing commas are allowed.
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
 | `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content |
+| `formatMarkupExtensions` | `false` | Normalize spaces in markup extensions, e.g. `{Binding Name ,Mode = OneWay}` to `{Binding Name, Mode=OneWay}`. Values that cannot be parsed are not changed, such as MAUI C# expressions and names without a prefix that are not built-in markup extensions |
+| `wrapMarkupExtensions` | `none` | `long`: break markup extensions after each comma when the attribute exceeds `maxLineLength`, `always`: always break them. Only values with two or more arguments in wrapped elements, except `x:Bind` and attributes whose names start with `x:`. Requires `formatMarkupExtensions` (and `maxLineLength` for `long`) |
+| `noWrapMarkupExtensions` | `["Binding"]` | Markup extension names (as written) that `wrapMarkupExtensions` does not break. `x:Bind` is never broken |
+| `thicknessAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Spaces around commas are removed in comma-separated numbers, e.g. `0, 4` to `0,4`. `Value` of `Setter` is matched by `Property`. Space-separated values are not changed |
 | `commentPadding` | `null` | Number of spaces after `<!--` and before `-->` in single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
 
-Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding` and `endOfLine`.
+Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding`, `formatMarkupExtensions`, `thicknessAttributes` and `endOfLine` (`xml:space="preserve"` elements are changed only by `endOfLine`).
 Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `collapseEmptyElements` is `whitespace`. Avalonia passes it to type converters (e.g. `SolidColorBrush`), so `whitespace` can change the result.
 
 XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.
@@ -191,4 +199,5 @@ See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/ma
 - Up to 16M characters per file and an element depth of 512.
 - Undeclared namespace prefixes (e.g. MAUI 11 implicit namespaces) are not reported. WPF and WinUI files are handled as generic XAML.
 - The output is not compatible with XAML Styler.
+- `formatMarkupExtensions`, `wrapMarkupExtensions` and `thicknessAttributes` change only whitespace that the XAML parsers of WPF, WinUI 3, .NET MAUI and Avalonia ignore. Their build results are tested only with .NET MAUI 11.0 and Avalonia 12.0.
 - Tested with Visual Studio 2026 18.12 (x64), .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.

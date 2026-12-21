@@ -214,6 +214,80 @@ public sealed class OptionsResolverTests
     }
 
     [Theory]
+    [InlineData("none", MarkupExtensionWrap.None)]
+    [InlineData("long", MarkupExtensionWrap.LongLines)]
+    [InlineData("always", MarkupExtensionWrap.Always)]
+    public void AttributeValueKeysAreApplied(string wrap, MarkupExtensionWrap expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""
+            {
+              "maxLineLength": 120,
+              "formatMarkupExtensions": true,
+              "wrapMarkupExtensions": "{{wrap}}",
+              "noWrapMarkupExtensions": [ "Binding", "x:Bind", "local:Text" ],
+              "thicknessAttributes": [ "Margin", "*Padding" ]
+            }
+            """);
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        var options = Assert.IsType<FormatterOptions>(result.Options);
+        Assert.True(options.FormatMarkupExtensions);
+        Assert.Equal(expected, options.WrapMarkupExtensions);
+        Assert.Equal(["Binding", "x:Bind", "local:Text"], options.NoWrapMarkupExtensions);
+        Assert.Equal(["Margin", "*Padding"], options.ThicknessAttributes);
+    }
+
+    [Fact]
+    public void AttributeValueDefaultsAreShown()
+    {
+        using var temp = new TempDirectory();
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Equal("false", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.FormatMarkupExtensions).Value);
+        Assert.Equal("none", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.WrapMarkupExtensions).Value);
+        var noWrap = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.NoWrapMarkupExtensions);
+        Assert.Equal("[\"Binding\"]", noWrap.Value);
+        Assert.Equal(["Binding"], noWrap.Items);
+        Assert.Equal("[]", Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.ThicknessAttributes).Value);
+    }
+
+    [Theory]
+    [InlineData("always", "")]
+    [InlineData("long", ",\n  \"maxLineLength\": 120")]
+    public void FormatMarkupExtensionsIsRequired(string wrap, string maxLineLength)
+    {
+        using var temp = new TempDirectory();
+        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  \"wrapMarkupExtensions\": \"{wrap}\"{maxLineLength}\n}}\n");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
+        Assert.Equal(new DiagnosticLocation(config, 2, null), diagnostic.Location);
+        Assert.Equal($"'formatMarkupExtensions' must be true when 'wrapMarkupExtensions' is '{wrap}'.", diagnostic.Message);
+    }
+
+    [Fact]
+    public void MaxLineLengthIsRequiredForLongWrap()
+    {
+        using var temp = new TempDirectory();
+        var config = temp.Write(ConfigurationKeys.FileName, "{\n  \"formatMarkupExtensions\": true,\n  \"wrapMarkupExtensions\": \"long\"\n}\n");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
+        Assert.Equal(new DiagnosticLocation(config, 3, null), diagnostic.Location);
+        Assert.Equal("'maxLineLength' is required when 'wrapMarkupExtensions' is 'long'.", diagnostic.Message);
+    }
+
+    [Theory]
     [InlineData(ConfigurationKeys.SortAttributes)]
     public void AttributeGroupsAreRequired(string key)
     {
@@ -252,6 +326,8 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.AttributeGroups, 1025, 1)]
     [InlineData(ConfigurationKeys.AttributeGroups, 1, 4097)]
     [InlineData(ConfigurationKeys.FirstLineAttributes, 1025, 1)]
+    [InlineData(ConfigurationKeys.NoWrapMarkupExtensions, 1025, 1)]
+    [InlineData(ConfigurationKeys.ThicknessAttributes, 1025, 1)]
     public void ListLimitsAreChecked(string key, int items, int patterns)
     {
         using var temp = new TempDirectory();
@@ -356,6 +432,13 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.FirstLineAttributes, "[\"a b\"]")]
     [InlineData(ConfigurationKeys.SortAttributes, "\"true\"")]
     [InlineData(ConfigurationKeys.SortAttributesByName, "null")]
+    [InlineData(ConfigurationKeys.FormatMarkupExtensions, "\"true\"")]
+    [InlineData(ConfigurationKeys.WrapMarkupExtensions, "\"Always\"")]
+    [InlineData(ConfigurationKeys.WrapMarkupExtensions, "null")]
+    [InlineData(ConfigurationKeys.NoWrapMarkupExtensions, "\"Binding\"")]
+    [InlineData(ConfigurationKeys.NoWrapMarkupExtensions, "[\"a b\"]")]
+    [InlineData(ConfigurationKeys.ThicknessAttributes, "\"Margin\"")]
+    [InlineData(ConfigurationKeys.ThicknessAttributes, "[\"Margin, Padding\"]")]
     [InlineData(ConfigurationKeys.IndentElements, "\"true\"")]
     [InlineData(ConfigurationKeys.BreakElements, "1")]
     [InlineData(ConfigurationKeys.InlineElements, "\"Run\"")]

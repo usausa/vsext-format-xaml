@@ -1,0 +1,10 @@
+{
+  "options": {
+    "indentStyle": "Tab",
+    "firstLineAttributes": [ "x:Name" ],
+    "maxLineLength": 80,
+    "formatMarkupExtensions": true,
+    "wrapMarkupExtensions": "longLines",
+    "noWrapMarkupExtensions": []
+  }
+}

@@ -45,6 +45,13 @@ public static class OptionsResolver
         ("whitespace", CollapseEmptyElements.Whitespace)
     ];
 
+    private static readonly (string Name, MarkupExtensionWrap Value)[] MarkupExtensionWraps =
+    [
+        ("none", MarkupExtensionWrap.None),
+        ("long", MarkupExtensionWrap.LongLines),
+        ("always", MarkupExtensionWrap.Always)
+    ];
+
     private static readonly (string Name, EndOfLine Value)[] EndOfLines =
     [
         ("lf", EndOfLine.Lf),
@@ -97,6 +104,10 @@ public static class OptionsResolver
         [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.CollapseEmptyElements] = [JsonTokenType.String],
+        [ConfigurationKeys.FormatMarkupExtensions] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.WrapMarkupExtensions] = [JsonTokenType.String],
+        [ConfigurationKeys.NoWrapMarkupExtensions] = [JsonTokenType.StartArray],
+        [ConfigurationKeys.ThicknessAttributes] = [JsonTokenType.StartArray],
         [ConfigurationKeys.CommentPadding] = [JsonTokenType.Number, JsonTokenType.Null]
     };
 
@@ -161,6 +172,10 @@ public static class OptionsResolver
             (ConfigurationKeys.ClosingBracketOnNewLine, GetName(Booleans, options.ClosingBracketOnNewLine)),
             (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
             (ConfigurationKeys.CollapseEmptyElements, GetName(CollapseModes, options.CollapseEmptyElements)),
+            (ConfigurationKeys.FormatMarkupExtensions, GetName(Booleans, options.FormatMarkupExtensions)),
+            (ConfigurationKeys.WrapMarkupExtensions, GetName(MarkupExtensionWraps, options.WrapMarkupExtensions)),
+            (ConfigurationKeys.NoWrapMarkupExtensions, ConfigurationFileReader.FormatList(options.NoWrapMarkupExtensions)),
+            (ConfigurationKeys.ThicknessAttributes, EmptyList),
             (ConfigurationKeys.CommentPadding, Null),
             (ConfigurationKeys.Exclude, EmptyList)
         };
@@ -177,9 +192,16 @@ public static class OptionsResolver
         return new ResolvedValue(key, value, OptionOrigin.Default, null, null)
         {
             Kind = kind,
-            Items = kind != OptionValueKind.List ? null : (key == ConfigurationKeys.InlineElements) ? options.InlineElements : []
+            Items = kind == OptionValueKind.List ? GetDefaultItems(key, options) : null
         };
     }
+
+    private static IReadOnlyList<string> GetDefaultItems(string key, FormatterOptions options) => key switch
+    {
+        ConfigurationKeys.InlineElements => options.InlineElements,
+        ConfigurationKeys.NoWrapMarkupExtensions => options.NoWrapMarkupExtensions,
+        _ => []
+    };
 
     private static ResolvedValue CreateFileValue(ConfigurationEntry entry, string path) =>
         new(entry.Key, entry.Value, OptionOrigin.File, path, entry.Line)
@@ -231,7 +253,7 @@ public static class OptionsResolver
                 continue;
             }
 
-            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements or ConfigurationKeys.AttributeGroups or ConfigurationKeys.FirstLineAttributes)
+            if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements or ConfigurationKeys.AttributeGroups or ConfigurationKeys.FirstLineAttributes or ConfigurationKeys.NoWrapMarkupExtensions or ConfigurationKeys.ThicknessAttributes)
             {
                 if (entry.Items is not { } items)
                 {
@@ -264,7 +286,7 @@ public static class OptionsResolver
 
     private static bool ValidateList(ConfigurationEntry entry, IReadOnlyList<string> items, string path, List<Diagnostic> diagnostics)
     {
-        if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements)
+        if (entry.Key is ConfigurationKeys.NoWrapElements or ConfigurationKeys.InlineElements or ConfigurationKeys.NoWrapMarkupExtensions)
         {
             if (items.Count > XamlNames.MaxElementNames)
             {
@@ -288,7 +310,7 @@ public static class OptionsResolver
             return false;
         }
 
-        if (entry.Key == ConfigurationKeys.FirstLineAttributes)
+        if (entry.Key is ConfigurationKeys.FirstLineAttributes or ConfigurationKeys.ThicknessAttributes)
         {
             var pattern = items.FirstOrDefault(static x => !AttributeGroupMatcher.IsSinglePattern(x));
             if (pattern is not null)
@@ -368,6 +390,19 @@ public static class OptionsResolver
             diagnostics.Add(CreateRequired(ConfigurationKeys.AttributeGroups, sortValue));
         }
 
+        var formatMarkupExtensions = ParseName(values[ConfigurationKeys.FormatMarkupExtensions], Booleans, defaults.FormatMarkupExtensions, diagnostics);
+        var wrapMarkupExtensionsValue = values[ConfigurationKeys.WrapMarkupExtensions];
+        var wrapMarkupExtensions = ParseName(wrapMarkupExtensionsValue, MarkupExtensionWraps, defaults.WrapMarkupExtensions, diagnostics);
+        if ((wrapMarkupExtensions != MarkupExtensionWrap.None) && !formatMarkupExtensions)
+        {
+            diagnostics.Add(CreateRequiredTrue(ConfigurationKeys.FormatMarkupExtensions, wrapMarkupExtensionsValue));
+        }
+
+        if ((wrapMarkupExtensions == MarkupExtensionWrap.LongLines) && (maxLineLength is null))
+        {
+            diagnostics.Add(CreateRequired(ConfigurationKeys.MaxLineLength, wrapMarkupExtensionsValue));
+        }
+
         return new FormatterOptions
         {
             IndentElements = ParseName(values[ConfigurationKeys.IndentElements], Booleans, defaults.IndentElements, diagnostics),
@@ -394,6 +429,10 @@ public static class OptionsResolver
             ClosingBracketOnNewLine = ParseName(values[ConfigurationKeys.ClosingBracketOnNewLine], Booleans, defaults.ClosingBracketOnNewLine, diagnostics),
             SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
             CollapseEmptyElements = ParseName(values[ConfigurationKeys.CollapseEmptyElements], CollapseModes, defaults.CollapseEmptyElements, diagnostics),
+            FormatMarkupExtensions = formatMarkupExtensions,
+            WrapMarkupExtensions = wrapMarkupExtensions,
+            NoWrapMarkupExtensions = lists.GetValueOrDefault(ConfigurationKeys.NoWrapMarkupExtensions) ?? defaults.NoWrapMarkupExtensions,
+            ThicknessAttributes = lists.GetValueOrDefault(ConfigurationKeys.ThicknessAttributes) ?? [],
             CommentPadding = commentPadding,
             EndOfLine = ParseNullableName(values[ConfigurationKeys.EndOfLine], EndOfLines, diagnostics),
             Encoding = ParseNullableName(values[ConfigurationKeys.Encoding], Encodings, diagnostics),
@@ -451,7 +490,13 @@ public static class OptionsResolver
         ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{value.Value}' for '{value.Key}'.", value.Path, value.Line);
 
     private static Diagnostic CreateRequired(string key, ResolvedValue value) =>
-        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{key}' is required when '{value.Key}' is true.", value.Path, value.Line);
+        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{key}' is required when '{value.Key}' is {FormatValue(value)}.", value.Path, value.Line);
+
+    private static Diagnostic CreateRequiredTrue(string key, ResolvedValue value) =>
+        ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"'{key}' must be true when '{value.Key}' is {FormatValue(value)}.", value.Path, value.Line);
+
+    private static string FormatValue(ResolvedValue value) =>
+        value.Kind == OptionValueKind.Text ? $"'{value.Value}'" : value.Value;
 
     private static Diagnostic CreateInvalidItem(ConfigurationEntry entry, string item, string path) =>
         ConfigurationFileReader.CreateError(DiagnosticCodes.InvalidConfiguration, $"Invalid value '{item}' for '{entry.Key}'.", path, entry.Line);

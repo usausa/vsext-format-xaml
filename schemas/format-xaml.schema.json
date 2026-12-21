@@ -12,6 +12,14 @@
     {
       "if": { "properties": { "wrapLongElements": { "const": true } }, "required": [ "wrapLongElements" ] },
       "then": { "properties": { "maxLineLength": { "type": "integer" } }, "required": [ "maxLineLength" ] }
+    },
+    {
+      "if": { "properties": { "wrapMarkupExtensions": { "enum": [ "long", "always" ] } }, "required": [ "wrapMarkupExtensions" ] },
+      "then": { "properties": { "formatMarkupExtensions": { "const": true } }, "required": [ "formatMarkupExtensions" ] }
+    },
+    {
+      "if": { "properties": { "wrapMarkupExtensions": { "const": "long" } }, "required": [ "wrapMarkupExtensions" ] },
+      "then": { "properties": { "maxLineLength": { "type": "integer" } }, "required": [ "maxLineLength" ] }
     }
   ],
   "properties": {
@@ -70,6 +78,22 @@
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
     "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },
+    "formatMarkupExtensions": { "type": "boolean", "default": false, "description": "Normalize spaces in markup extension values, e.g. {Binding Name, Mode=OneWay}." },
+    "wrapMarkupExtensions": { "enum": [ "none", "long", "always" ], "default": "none", "description": "Break markup extension values with two or more arguments after each comma in wrapped elements, when the line exceeds maxLineLength (long) or always. Requires formatMarkupExtensions." },
+    "noWrapMarkupExtensions": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[^\\s:]+(:[^\\s:]+)?$" },
+      "maxItems": 1024,
+      "default": [ "Binding" ],
+      "description": "Markup extension names that wrapMarkupExtensions does not break. x:Bind is never broken."
+    },
+    "thicknessAttributes": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^\\s*[^\\s,:]+(:[^\\s,:]+)?\\s*$" },
+      "maxItems": 1024,
+      "default": [],
+      "description": "Attribute name patterns with '*' and '?' whose comma-separated numbers are written without spaces around commas. Setter Value is matched by its Property."
+    },
     "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
     "exclude": {
       "type": "array",

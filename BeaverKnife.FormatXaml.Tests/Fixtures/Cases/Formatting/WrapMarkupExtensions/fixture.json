@@ -1,0 +1,6 @@
+{
+  "options": {
+    "formatMarkupExtensions": true,
+    "wrapMarkupExtensions": "always"
+  }
+}

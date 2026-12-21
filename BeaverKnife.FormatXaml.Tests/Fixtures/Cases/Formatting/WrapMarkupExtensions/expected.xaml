@@ -1,0 +1,22 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Sample"
+        x:Class="Sample.MainWindow">
+    <StackPanel>
+        <TextBlock Text="{Binding Name, Mode=OneWay}"
+                   Foreground="{DynamicResource TextBrush}"
+                   Margin="4" />
+        <TextBlock Foreground="{local:ThemeColor Light=Black, Dark=White, HighContrast=Yellow}" Margin="4" />
+        <Border Background="{local:ThemeColor Light={StaticResource LightBrush},
+                                              Dark={StaticResource DarkBrush}}"
+                Padding="{local:Space Small,
+                                      Orientation=Horizontal}"
+                Tag="{x:Static local:Keys.Main}" />
+        <ContentControl Content="{local:Choose Default={local:ThemeColor Light=Black,
+                                                                         Dark=White},
+                                               Print=Gray}"
+                        x:Name="Choice"
+                        Margin="0" />
+        <TextBlock Text="{local:Format Name, Mode=Short}" />
+    </StackPanel>
+</Window>

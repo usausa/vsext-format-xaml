@@ -12,7 +12,7 @@ Results of formatting the following input with each `.format-xaml.json` setting.
 ```
 
 A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>`.  
-Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed, except by `commentPadding` and `endOfLine`.
+Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed, except by `formatMarkupExtensions`, `wrapMarkupExtensions`, `thicknessAttributes`, `commentPadding` and `endOfLine`.
 
 ## Default
 
@@ -369,6 +369,82 @@ Matched attributes are moved in the order of the patterns, also in elements that
 `"whitespace"` also changes the second `Grid`, and `"none"` keeps end tags. Avalonia passes whitespace-only content to type converters (`<SolidColorBrush> </SolidColorBrush>` calls `SolidColorBrush.Parse(" ")`), so `"whitespace"` can change the result in Avalonia.
 
 Elements that contain comments, CDATA, processing instructions or character references, and elements in `xml:space="preserve"`, are not changed.
+
+## formatMarkupExtensions
+
+`true` normalizes spaces in markup extensions. Spaces after `{`, before `}`, before `,` and around `=` are removed, and one space is put after the name and after each `,`. Line breaks after `,` are also replaced with a space.
+
+```xml
+<StackPanel>
+    <Label Text="{Binding  Path = Count , StringFormat='{0:N0} items'}" />
+    <Label TextColor="{AppThemeBinding Light={StaticResource  Gray900},
+                                       Dark={StaticResource  Gray100}}" />
+</StackPanel>
+```
+
+```xml
+<StackPanel>
+    <Label Text="{Binding Path=Count, StringFormat='{0:N0} items'}" />
+    <Label TextColor="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource Gray100}}" />
+</StackPanel>
+```
+
+Quoted values, the inside of unquoted values (`StringFormat={}{0:N2}`) and the order of arguments are not changed. Values that cannot be parsed are not changed, such as MAUI C# expressions (`{= Count * 2}`), values that contain `\` or character references, and names without a prefix that are not built-in markup extensions of WPF, WinUI, .NET MAUI or Avalonia.
+
+## wrapMarkupExtensions / noWrapMarkupExtensions
+
+`"always"` with `"formatMarkupExtensions": true` breaks markup extensions with two or more arguments after each comma in wrapped elements, and aligns the following lines with the first argument. The attribute is put on its own line. `Binding` is not broken because it is in the default `noWrapMarkupExtensions`.
+
+```xml
+<Border Background="{local:ThemeColor Light={StaticResource LightBrush}, Dark={StaticResource DarkBrush}}" Padding="{Binding Spacing, Mode=OneWay}" Margin="4" />
+```
+
+```xml
+<Border Background="{local:ThemeColor Light={StaticResource LightBrush},
+                                      Dark={StaticResource DarkBrush}}"
+        Padding="{Binding Spacing, Mode=OneWay}"
+        Margin="4" />
+```
+
+`"long"` breaks them only when the attribute exceeds `maxLineLength` on one line. `"maxLineLength": 80` with `"wrapMarkupExtensions": "long"` and `"noWrapMarkupExtensions": []` formats the following input:
+
+```xml
+<StackPanel>
+    <TextBlock Text="{Binding Name, Mode=OneWay}" Margin="4" FontSize="20" />
+    <TextBlock Text="{Binding Price, Converter={StaticResource PriceConverter}, ConverterParameter=JPY}" Margin="4" FontSize="20" />
+</StackPanel>
+```
+
+```xml
+<StackPanel>
+    <TextBlock Text="{Binding Name, Mode=OneWay}"
+               Margin="4"
+               FontSize="20" />
+    <TextBlock Text="{Binding Price,
+                              Converter={StaticResource PriceConverter},
+                              ConverterParameter=JPY}"
+               Margin="4"
+               FontSize="20" />
+</StackPanel>
+```
+
+Nested markup extensions are broken by the same rules when the parent is broken. `x:Bind`, attributes whose names start with `x:` and values that contain `x:SuppressXamlTrimWarnings` are not broken, nor are attributes put on the element line by two or more `firstLineAttributes`.
+
+## thicknessAttributes
+
+`[ "Margin", "Padding", "*Thickness" ]` removes spaces around commas in comma-separated numbers of the matched attributes. Space-separated values are not changed.
+
+```xml
+<Border Margin="0, 4, 0, 4" Padding="4 8" BorderThickness="1 , 2" />
+```
+
+```xml
+<Border Margin="0,4,0,4"
+        Padding="4 8"
+        BorderThickness="1,2" />
+```
+
+`Value` of `Setter` is changed when `Property` matches, such as `<Setter Property="Margin" Value="0,4" />`. Values with items that are not numbers are not changed. Each item is one pattern of `attributeGroups`.
 
 ## commentPadding
 

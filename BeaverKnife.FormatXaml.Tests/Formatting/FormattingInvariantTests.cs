@@ -29,7 +29,11 @@ public sealed class FormattingInvariantTests
         ["rootAlways"] = static x => x with { RootElementWrap = RootElementWrap.Always },
         ["rootNever"] = static x => x with { RootElementWrap = RootElementWrap.Never },
         ["lf"] = static x => x with { EndOfLine = EndOfLine.Lf, InsertFinalNewline = true },
-        ["crlf"] = static x => x with { EndOfLine = EndOfLine.CrLf, InsertFinalNewline = false }
+        ["crlf"] = static x => x with { EndOfLine = EndOfLine.CrLf, InsertFinalNewline = false },
+        ["formatMarkupExtensions"] = static x => x with { FormatMarkupExtensions = true },
+        ["wrapMarkupExtensions"] = static x => x with { MaxAttributesOnOneLine = 0, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.Always, NoWrapMarkupExtensions = [] },
+        ["wrapLongMarkupExtensions"] = static x => x with { IndentStyle = IndentStyle.Tab, AttributeIndent = AttributeIndent.Indent, FirstLineAttributes = ["x:Name", "Grid.*"], MaxLineLength = 60, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.LongLines },
+        ["valuesCrLf"] = static x => x with { EndOfLine = EndOfLine.CrLf, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.Always, ThicknessAttributes = ["Margin", "Padding", "*Thickness"] }
     };
 
     public static TheoryData<string, string> Cases
@@ -80,6 +84,7 @@ public sealed class FormattingInvariantTests
         }
 
         var normalize = options.EndOfLine is not null;
+        var values = options.FormatMarkupExtensions || (options.ThicknessAttributes.Count > 0);
         var after = GetTokens(output, token);
         Assert.Equal(before.Count, after.Count);
         for (var i = 0; i < before.Count; i++)
@@ -100,8 +105,8 @@ public sealed class FormattingInvariantTests
 
             Assert.Equal(Text(fixture.Input, before[i].Name), Text(output, after[i].Name));
             Assert.Equal(before[i].IsEmptyElement, after[i].IsEmptyElement);
-            var expected = before[i].Attributes.Select(x => Text(fixture.Input, x.Range, normalize));
-            var actual = after[i].Attributes.Select(x => Text(output, x.Range, normalize));
+            var expected = before[i].Attributes.Select(x => AttributeText(fixture.Input, x, normalize, values));
+            var actual = after[i].Attributes.Select(x => AttributeText(output, x, normalize, values));
             if (reordered)
             {
                 expected = expected.Order(StringComparer.Ordinal);
@@ -186,6 +191,11 @@ public sealed class FormattingInvariantTests
         normalize ? Text(source, range).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n') : Text(source, range);
 
     private static string CommentText(string source, TextRange range, bool normalize) => Text(source, range, normalize)[4..^3].Trim(' ', '\t', '\r', '\n');
+
+    private static string AttributeText(string source, XamlAttributeToken attribute, bool normalize, bool values) =>
+        values
+            ? Text(source, new TextRange(attribute.Name.Offset, attribute.Value.Offset - attribute.Name.Offset), normalize) + RemoveWhitespace(Text(source, attribute.Value))
+            : Text(source, attribute.Range, normalize);
 
     private static string RemoveWhitespace(string source) => string.Concat(source.Where(static x => !Char.IsWhiteSpace(x)));
 }

@@ -1,0 +1,19 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Sample"
+        x:Class="Sample.MainWindow">
+	<StackPanel>
+		<TextBlock x:Name="Title"
+		           Text="{Binding Name, Mode=OneWay}"
+		           Margin="4" />
+		<TextBlock x:Name="Price"
+		           Text="{Binding Price,
+		                          Converter={StaticResource PriceConverter},
+		                          ConverterParameter=JPY}"
+		           Margin="4" />
+		<Border Background="{local:ThemeColor Light={StaticResource LightBrush},
+		                                      Dark={StaticResource DarkBrush}}"
+		        Padding="4"
+		        Margin="0" />
+	</StackPanel>
+</Window>
