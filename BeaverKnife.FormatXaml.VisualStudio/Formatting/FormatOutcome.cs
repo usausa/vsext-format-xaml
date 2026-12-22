@@ -2,11 +2,17 @@ namespace BeaverKnife.FormatXaml.VisualStudio.Formatting;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 
+using Microsoft.VisualStudio.Extensibility.Editor;
+
 public sealed record FormatOutcome(FormatOutcomeKind Kind, int EditCount, string? Message, IReadOnlyList<Diagnostic> Diagnostics)
 {
     public static FormatOutcome Unchanged { get; } = new(FormatOutcomeKind.Unchanged, 0, null, []);
 
+    public static FormatOutcome TextMismatch { get; } = Failed(DiagnosticCodes.Conflict, "Visual Studio did not return the current text. Reopen the solution or restart Visual Studio to format this file.");
+
     public bool LeftUnsaved { get; init; }
+
+    public ITextDocumentSnapshot? Document { get; init; }
 
     public static FormatOutcome Formatted(int editCount) => new(FormatOutcomeKind.Formatted, editCount, null, []);
 

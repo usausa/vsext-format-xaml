@@ -46,23 +46,27 @@ public sealed class FormatDocumentCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        using var view = await context.GetActiveTextViewAsync(cancellationToken).ConfigureAwait(false);
-        if (view is null || !DocumentFormatter.IsTarget(view.Document.Uri))
-        {
-            return;
-        }
-
-        var document = view.Document;
-        var path = DocumentFormatter.GetDisplayPath(document.Uri);
         var stopwatch = Stopwatch.StartNew();
         var trace = new FormatTrace();
+        string? path = null;
         FormatOutcome outcome;
         using (var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
             cancellation.CancelAfter(Timeout);
             try
             {
-                outcome = await formatter.FormatAsync(document.Uri, document, false, trace, cancellation.Token).ConfigureAwait(false);
+                using var view = await context.GetActiveTextViewAsync(cancellation.Token).ConfigureAwait(false);
+                if (view is null || !DocumentFormatter.IsTarget(view.Document.Uri))
+                {
+                    return;
+                }
+
+                path = DocumentFormatter.GetDisplayPath(view.Document.Uri);
+                outcome = await formatter.FormatAsync(view.Document.Uri, view.Document, false, false, trace, cancellation.Token).ConfigureAwait(false);
+            }
+            catch (ArgumentException) when (path is null)
+            {
+                outcome = FormatOutcome.TextMismatch;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -71,11 +75,16 @@ public sealed class FormatDocumentCommand : Command
             }
         }
 
-        await log.WriteOutcomeAsync(Trigger, path, outcome, stopwatch.Elapsed, trace).ConfigureAwait(false);
-        await reporter.UpdateAsync(document.Uri, document, outcome, cancellationToken).ConfigureAwait(false);
+        var name = path ?? "Active document";
+        await log.WriteOutcomeAsync(Trigger, name, outcome, stopwatch.Elapsed, trace).ConfigureAwait(false);
+        if (path is not null)
+        {
+            await reporter.UpdateAsync(path, outcome, cancellationToken).ConfigureAwait(false);
+        }
+
         if (outcome.Kind == FormatOutcomeKind.Failed)
         {
-            var message = String.Join(Environment.NewLine, outcome.Diagnostics.Select(x => OutputLog.FormatDiagnostic(path, x)));
+            var message = String.Join(Environment.NewLine, outcome.Diagnostics.Select(x => OutputLog.FormatDiagnostic(name, x)));
             await Extensibility.Shell().ShowPromptAsync(message, PromptOptions.OK, cancellationToken).ConfigureAwait(false);
         }
     }

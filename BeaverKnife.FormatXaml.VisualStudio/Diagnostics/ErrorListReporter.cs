@@ -23,8 +23,6 @@ public sealed class ErrorListReporter : IDisposable
 {
     private const string ProviderName = "Format XAML";
 
-    private readonly DocumentFormatter formatter;
-
     private readonly OutputLog log;
 
     private readonly ConcurrentDictionary<string, Uri> reported = new(StringComparer.OrdinalIgnoreCase);
@@ -33,9 +31,8 @@ public sealed class ErrorListReporter : IDisposable
 
     private readonly ServiceBrokerClient client;
 
-    public ErrorListReporter(VisualStudioExtensibility extensibility, JoinableTaskFactory joinableTaskFactory, DocumentFormatter formatter, OutputLog log)
+    public ErrorListReporter(VisualStudioExtensibility extensibility, JoinableTaskFactory joinableTaskFactory, OutputLog log)
     {
-        this.formatter = formatter;
         this.log = log;
         client = new ServiceBrokerClient(extensibility.ServiceBroker, joinableTaskFactory);
         workspaces = extensibility.Workspaces();
@@ -49,39 +46,20 @@ public sealed class ErrorListReporter : IDisposable
         client.Dispose();
     }
 
-    public async Task UpdateAsync(Uri moniker, ITextDocumentSnapshot? document, FormatOutcome outcome, CancellationToken cancellationToken)
+    public Task UpdateAsync(string path, FormatOutcome outcome, CancellationToken cancellationToken)
     {
-        var path = DocumentFormatter.GetDisplayPath(moniker);
-        var failed = IsFailed(outcome);
-        if (!failed && !reported.ContainsKey(path))
+        if (outcome.Kind != FormatOutcomeKind.Failed || outcome.Diagnostics.Count == 0)
         {
-            return;
+            return ClearAsync(path, cancellationToken);
         }
 
-        var snapshot = failed && document is not null ? document : await formatter.GetSnapshotAsync(moniker, cancellationToken).ConfigureAwait(false);
-        if (snapshot is null)
-        {
-            await ClearAsync(moniker, cancellationToken).ConfigureAwait(false);
-            return;
-        }
-
-        var diagnostics = failed ? outcome.Diagnostics.Select(x => Create(x, GetRange(snapshot, x))).ToList() : [];
-        await ReportAsync(path, snapshot.Uri, snapshot.RpcContract.Version, diagnostics, cancellationToken).ConfigureAwait(false);
+        return outcome.Document is { } document
+            ? ReportAsync(path, document.Uri, document.RpcContract.Version, outcome.Diagnostics.Select(x => Create(x, GetRange(document, x))).ToList(), cancellationToken)
+            : ReportAsync(path, new Uri(path), 0, outcome.Diagnostics.Select(static x => Create(x, GetRange(x))).ToList(), cancellationToken);
     }
 
-    public Task UpdateFileAsync(string path, FormatOutcome outcome, CancellationToken cancellationToken)
-    {
-        var uri = new Uri(path);
-        return IsFailed(outcome)
-            ? ReportAsync(path, uri, 0, outcome.Diagnostics.Select(static x => Create(x, GetRange(x))).ToList(), cancellationToken)
-            : ClearAsync(uri, cancellationToken);
-    }
-
-    public Task ClearAsync(Uri moniker, CancellationToken cancellationToken)
-    {
-        var path = DocumentFormatter.GetDisplayPath(moniker);
-        return reported.TryGetValue(path, out var uri) ? ReportAsync(path, uri, 0, [], cancellationToken) : Task.CompletedTask;
-    }
+    public Task ClearAsync(string path, CancellationToken cancellationToken) =>
+        reported.TryGetValue(path, out var uri) ? ReportAsync(path, uri, 0, [], cancellationToken) : Task.CompletedTask;
 
     private async Task OnSolutionChangedAsync(ProjectQueryableSpaceChangedEventArgs e)
     {
@@ -124,8 +102,6 @@ public sealed class ErrorListReporter : IDisposable
         var service = rental.Proxy ?? throw new InvalidOperationException("The diagnostic manager service is not available.");
         await service.SetDiagnosticsAsync(uri.ToString(), [new DiagnosticCollection(uri, version, diagnostics)], cancellationToken).ConfigureAwait(false);
     }
-
-    private static bool IsFailed(FormatOutcome outcome) => outcome.Kind == FormatOutcomeKind.Failed && outcome.Diagnostics.Count > 0;
 
     private static Range GetRange(ITextDocumentSnapshot snapshot, CoreDiagnostic diagnostic)
     {

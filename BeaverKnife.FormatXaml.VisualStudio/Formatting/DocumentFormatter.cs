@@ -4,10 +4,11 @@ using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Files;
 using BeaverKnife.FormatXaml.Core.Formatting;
+using BeaverKnife.FormatXaml.VisualStudio.Documents;
 
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Editor;
-using Microsoft.VisualStudio.RpcContracts.Documents;
+using Microsoft.VisualStudio.RpcContracts.Editor;
 
 public sealed class DocumentFormatter
 {
@@ -19,16 +20,19 @@ public sealed class DocumentFormatter
 
     private readonly VisualStudioExtensibility extensibility;
 
-    public DocumentFormatter(VisualStudioExtensibility extensibility)
+    private readonly OpenDocuments documents;
+
+    public DocumentFormatter(VisualStudioExtensibility extensibility, OpenDocuments documents)
     {
         this.extensibility = extensibility;
+        this.documents = documents;
     }
 
     public static bool IsTarget(Uri moniker) => TargetFiles.IsTarget(moniker.IsAbsoluteUri ? moniker.AbsolutePath : moniker.OriginalString);
 
     public static string GetDisplayPath(Uri moniker) => moniker.IsAbsoluteUri && moniker.IsFile ? moniker.LocalPath : moniker.ToString();
 
-    public async Task<FormatOutcome> FormatAsync(Uri moniker, ITextDocumentSnapshot? document, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
+    public async Task<FormatOutcome> FormatAsync(Uri moniker, ITextDocumentSnapshot? document, bool isSaving, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
     {
         if (!moniker.IsAbsoluteUri || !moniker.IsFile)
         {
@@ -37,7 +41,7 @@ public sealed class DocumentFormatter
 
         try
         {
-            return await FormatCoreAsync(moniker, document, isReadOnly, trace, cancellationToken).ConfigureAwait(false);
+            return await FormatCoreAsync(moniker, document, isSaving, isReadOnly, trace, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -45,7 +49,7 @@ public sealed class DocumentFormatter
         }
     }
 
-    private async Task<FormatOutcome> FormatCoreAsync(Uri moniker, ITextDocumentSnapshot? document, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
+    private async Task<FormatOutcome> FormatCoreAsync(Uri moniker, ITextDocumentSnapshot? document, bool isSaving, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
     {
         trace.Begin("options");
         var configuration = OptionsResolver.Resolve(moniker.LocalPath);
@@ -62,7 +66,12 @@ public sealed class DocumentFormatter
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
             trace.Begin("snapshot");
-            var snapshot = document ?? await GetSnapshotAsync(moniker, cancellationToken).ConfigureAwait(false);
+            var (snapshot, isReliable) = await documents.ReadAsync(moniker, document, isSaving, cancellationToken).ConfigureAwait(false);
+            if (!isReliable)
+            {
+                return FormatOutcome.TextMismatch;
+            }
+
             if (snapshot is null)
             {
                 return FormatOutcome.Skipped("The document is not open.");
@@ -74,7 +83,7 @@ public sealed class DocumentFormatter
             var result = XamlFormatter.Format(source, options, cancellationToken);
             if (result.Status != FormatStatus.Success)
             {
-                return FormatOutcome.Failed(result.Diagnostics);
+                return FormatOutcome.Failed(result.Diagnostics) with { Document = snapshot };
             }
 
             if (result.Edits.Count == 0)
@@ -101,21 +110,21 @@ public sealed class DocumentFormatter
                     }
                 },
                 cancellationToken).ConfigureAwait(false);
-            if (response.Succeeded)
+            if (IsApplied(response))
             {
                 return FormatOutcome.Formatted(result.Edits.Count);
             }
 
+            if (isSaving || await documents.FindAsync(moniker.LocalPath, cancellationToken).ConfigureAwait(false) is not { } current)
+            {
+                break;
+            }
+
+            moniker = current.Moniker;
             document = null;
         }
 
         return FormatOutcome.Failed(DiagnosticCodes.Conflict, "The document was changed while formatting.");
-    }
-
-    public async Task<DocumentSnapshot?> FindOpenDocumentAsync(string path, CancellationToken cancellationToken)
-    {
-        var document = await extensibility.Documents().GetOpenDocumentAsync(new Uri(path), cancellationToken).ConfigureAwait(false);
-        return document is { IsInitialized: true } ? document : null;
     }
 
     public async Task<bool> SaveAsync(string path, FormatTrace trace, CancellationToken cancellationToken)
@@ -124,7 +133,7 @@ public sealed class DocumentFormatter
         try
         {
             await extensibility.Documents().SaveDocumentAsync(new Uri(path), cancellationToken).ConfigureAwait(false);
-            return await FindOpenDocumentAsync(path, cancellationToken).ConfigureAwait(false) is not { IsDirty: true };
+            return await documents.FindAsync(path, cancellationToken).ConfigureAwait(false) is not { IsDirty: true };
         }
         finally
         {
@@ -132,6 +141,6 @@ public sealed class DocumentFormatter
         }
     }
 
-    public Task<ITextDocumentSnapshot?> GetSnapshotAsync(Uri moniker, CancellationToken cancellationToken) =>
-        extensibility.Documents().GetTextDocumentSnapshotAsync(new DocumentSnapshot(moniker, true, false, true), cancellationToken);
+    private static bool IsApplied(EditResponse response) =>
+        response.Succeeded && (response.DocumentEditResults?.Values.All(static x => x.EditResult == EditResult.Success) ?? true);
 }

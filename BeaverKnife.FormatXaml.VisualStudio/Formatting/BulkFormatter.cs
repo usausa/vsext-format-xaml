@@ -7,6 +7,7 @@ using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Files;
 using BeaverKnife.FormatXaml.VisualStudio.Diagnostics;
+using BeaverKnife.FormatXaml.VisualStudio.Documents;
 
 using Microsoft.VisualStudio.Extensibility;
 using Microsoft.VisualStudio.Extensibility.Shell;
@@ -20,6 +21,8 @@ public sealed class BulkFormatter
 
     private readonly VisualStudioExtensibility extensibility;
 
+    private readonly OpenDocuments documents;
+
     private readonly DocumentFormatter formatter;
 
     private readonly OutputLog log;
@@ -28,9 +31,10 @@ public sealed class BulkFormatter
 
     private int running;
 
-    public BulkFormatter(VisualStudioExtensibility extensibility, DocumentFormatter formatter, OutputLog log, ErrorListReporter reporter)
+    public BulkFormatter(VisualStudioExtensibility extensibility, OpenDocuments documents, DocumentFormatter formatter, OutputLog log, ErrorListReporter reporter)
     {
         this.extensibility = extensibility;
+        this.documents = documents;
         this.formatter = formatter;
         this.log = log;
         this.reporter = reporter;
@@ -116,7 +120,7 @@ public sealed class BulkFormatter
     {
         var trace = new FormatTrace();
         trace.Begin("lookup");
-        var document = await formatter.FindOpenDocumentAsync(path, cancellationToken).ConfigureAwait(false);
+        var document = await documents.FindAsync(path, cancellationToken).ConfigureAwait(false);
         FormatOutcome outcome;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
@@ -125,7 +129,7 @@ public sealed class BulkFormatter
             {
                 outcome = document is null
                     ? FormatFile(path, trace, timeout.Token)
-                    : await formatter.FormatAsync(document.Moniker, null, document.IsReadOnly, trace, timeout.Token).ConfigureAwait(false);
+                    : await formatter.FormatAsync(document.Moniker, null, false, document.IsReadOnly, trace, timeout.Token).ConfigureAwait(false);
                 if (document is not null && outcome.Kind == FormatOutcomeKind.Formatted)
                 {
                     var saved = !document.IsDirty && await formatter.SaveAsync(path, trace, CancellationToken.None).ConfigureAwait(false);
@@ -148,14 +152,7 @@ public sealed class BulkFormatter
             await log.WriteOutcomeAsync(scope.ToString(), path, outcome, trace.Elapsed, trace).ConfigureAwait(false);
         }
 
-        if (document is null)
-        {
-            await reporter.UpdateFileAsync(path, outcome, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await reporter.UpdateAsync(document.Moniker, null, outcome, cancellationToken).ConfigureAwait(false);
-        }
+        await reporter.UpdateAsync(path, outcome, cancellationToken).ConfigureAwait(false);
     }
 
     private static FormatOutcome FormatFile(string path, FormatTrace trace, CancellationToken cancellationToken)
