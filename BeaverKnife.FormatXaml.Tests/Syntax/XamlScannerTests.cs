@@ -97,6 +97,76 @@ public sealed class XamlScannerTests
         Assert.All(Scan(source), static x => Assert.False(x.IsProtected));
     }
 
+    [Theory]
+    [InlineData("<Grid><!-- @formatter:off --><A /><!-- @formatter:on --><B /></Grid>", "<A />")]
+    [InlineData("<Grid><P><!-- @formatter:off --><A /></P><B /><!-- @formatter:on --><C /></Grid>", "<A />|</P>|<B />")]
+    [InlineData("<Grid><!-- @formatter:off --><P><!-- @formatter:on --><A /></P></Grid>", "<P>")]
+    [InlineData("<Grid><!-- @formatter:off -->\n<A />text<![CDATA[x]]><?pi?><!--c-->\n<!-- @formatter:on -->\n</Grid>", "\n|<A />|text|<![CDATA[x]]>|<?pi?>|<!--c-->")]
+    [InlineData("<Grid><!-- @formatter:off -->text\n<!-- @formatter:on --></Grid>", "text\n")]
+    [InlineData("<Grid><!-- @formatter:off -->\n<!-- @formatter:on --></Grid>", "")]
+    [InlineData("<Grid><!-- @formatter:off --><A /><!-- @formatter:off --><!-- @formatter:on --><B /><!-- @formatter:on --><C /></Grid>", "<A />|<!-- @formatter:off -->")]
+    [InlineData("<Grid><!-- @formatter:on --><A /></Grid>", "")]
+    [InlineData("<Grid><![CDATA[<!-- @formatter:off -->]]><A /></Grid>", "")]
+    [InlineData("<!-- @formatter:off --><Grid>\n</Grid>\n", "<Grid>|\n|</Grid>")]
+    public void TokensBetweenFormatterCommentsAreExcluded(string source, string expected)
+    {
+        Assert.Equal(expected, string.Join('|', Scan(source).Where(static x => x.IsExcluded).Select(x => Text(source, x.Range))));
+    }
+
+    [Theory]
+    [InlineData(" @formatter:off ", true)]
+    [InlineData("@formatter:off", true)]
+    [InlineData("  @formatter:off", true)]
+    [InlineData("\t@formatter:off\t", true)]
+    [InlineData("\r\n    @formatter:off\r\n    aligned by hand\r\n", true)]
+    [InlineData(" @formatter:off aligned by hand ", true)]
+    [InlineData(" @formatter:off: aligned by hand ", true)]
+    [InlineData(" @formatter:off - aligned by hand ", true)]
+    [InlineData(" @formatter:off\uFF08table\uFF09 ", true)]
+    [InlineData(" @formatter:offset ", false)]
+    [InlineData(" @formatter:off1 ", false)]
+    [InlineData(" @formatter:off_ ", false)]
+    [InlineData(" @formatter:of ", false)]
+    [InlineData(" @formatter: off ", false)]
+    [InlineData(" @Formatter:Off ", false)]
+    [InlineData(" formatter:off ", false)]
+    [InlineData(" See @formatter:off ", false)]
+    [InlineData(" @formatter:on ", false)]
+    public void FormatterOffIsRecognized(string comment, bool expected)
+    {
+        Assert.Equal(expected, Scan("<Grid><!--" + comment + "--><A /></Grid>")[2].IsExcluded);
+    }
+
+    [Theory]
+    [InlineData(" @formatter:on ", true)]
+    [InlineData("@formatter:on", true)]
+    [InlineData("\n    @formatter:on\n    end\n", true)]
+    [InlineData(" @formatter:on: end ", true)]
+    [InlineData(" @formatter:one ", false)]
+    [InlineData(" @formatter:on_ ", false)]
+    [InlineData(" @Formatter:On ", false)]
+    [InlineData(" See @formatter:on ", false)]
+    [InlineData(" @formatter:off ", false)]
+    public void FormatterOnIsRecognized(string comment, bool expected)
+    {
+        Assert.Equal(!expected, Scan("<!-- @formatter:off --><Grid><!--" + comment + "--><A /></Grid>")[3].IsExcluded);
+    }
+
+    [Fact]
+    public void ExcludedElementsDoNotProtectSubtree()
+    {
+        const string source = "<Grid><!-- @formatter:off --><A><B xml:space=\"preserve\"><!-- @formatter:on --><C /></B><D /></A></Grid>";
+
+        var tokens = Scan(source).Where(static x => x.Kind is XamlTokenKind.StartTag or XamlTokenKind.EndTag);
+
+        Assert.Equal(
+            [
+                ("<Grid>", false, false), ("<A>", false, true), ("<B xml:space=\"preserve\">", true, true), ("<C />", true, false),
+                ("</B>", true, false), ("<D />", false, false), ("</A>", false, false), ("</Grid>", false, false)
+            ],
+            tokens.Select(x => (Text(source, x.Range), x.IsPreserved, x.IsExcluded)));
+    }
+
     [Fact]
     public void DepthLimitIsReported()
     {

@@ -62,7 +62,7 @@ public sealed class FormatDocumentCommand : Command
             cancellation.CancelAfter(Timeout);
             try
             {
-                outcome = await formatter.FormatAsync(document.Uri, document, trace, cancellation.Token).ConfigureAwait(false);
+                outcome = await formatter.FormatAsync(document.Uri, document, false, trace, cancellation.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

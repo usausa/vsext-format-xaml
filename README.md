@@ -6,8 +6,8 @@
 ## What is this?
 
 XAML formatter for Visual Studio 2026 and the command line.  
-It formats the indentation of element lines, line breaks between elements, line breaks and spaces between attributes, and empty elements in `.xaml` and `.axaml` files.  
-Text is not changed. In attribute values, only spaces are changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and comments are changed only with `commentPadding`.
+It formats the indentation of element lines, line breaks between elements, line breaks and spaces in tags, and empty elements in `.xaml` and `.axaml` files.  
+Text is not changed. In attribute values, only spaces are changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. In comments, only spaces are changed: multi-line comments move as a block, and the padding is changed only with `commentPadding`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, and attributes are reordered only with `sortAttributes` and `firstLineAttributes`.
 
 ```xml
 <!-- Before -->
@@ -32,6 +32,7 @@ For Visual Studio 2026 18.12 or later (x64 and Arm64).
 
 - Formats XAML files on save
 - `Tools > Format XAML Document` (`Ctrl+K, Ctrl+2`, also in the context menu of the XAML editor) formats the active document
+- `Format XAML in Solution`, `Format XAML in Project` and `Format XAML in Folder` in the context menus of Solution Explorer format the `.xaml` and `.axaml` files shown under the selected item. The files are saved, except open documents that already have unsaved changes. Linked files outside the solution and project folders are skipped
 - Errors are shown in the Error List, and the log in the `Format XAML` pane of the Output window
 
 | Setting | Default | Description |
@@ -118,6 +119,7 @@ Comments and trailing commas are allowed.
   "breakElements": true,
   "inlineElements": [ "TextBlock", "Span", "Run" ],
   "maxBlankLines": 1,
+  "trimBlankLines": "nested",
   "wrapMode": "attributes",
   "maxAttributesOnOneLine": 2,
   "maxAttributesPerLine": null,
@@ -143,6 +145,7 @@ Comments and trailing commas are allowed.
   "noWrapMarkupExtensions": [ "Binding" ],
   "thicknessAttributes": [ "Margin", "Padding", "BorderThickness" ],
   "commentPadding": 1,
+  "indentComments": true,
   "exclude": [ "Generated", "**/*.g.xaml" ]
 }
 ```
@@ -153,12 +156,13 @@ Comments and trailing commas are allowed.
 | `indentSize` | `4` | Indent size |
 | `tabWidth` | `indentSize` | Tab width |
 | `endOfLine` | `null` | `lf` or `crlf`. Converts all line breaks in the file, including attribute values, comments, CDATA and `xml:space="preserve"` elements (`null` keeps line breaks) |
-| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding |
+| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding of open documents |
 | `insertFinalNewline` | `null` | `true`: end the file with one line break, `false`: remove whitespace at the end of the file (`null` keeps the end of the file) |
 | `indentElements` | `true` | Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth |
 | `breakElements` | `true` | Put each element on its own line when the parent contains only elements, comments and whitespace |
 | `inlineElements` | `TextBlock`, `Span`, `Run` and other text elements | Element names (as written) whose content is not broken into lines |
 | `maxBlankLines` | `1` | Maximum number of consecutive blank lines between tags (`null` for unlimited) |
+| `trimBlankLines` | `none` | `none`: keep blank lines after start tags and before end tags, `nested`: remove them except next to the tags of the root element, `all`: remove all of them |
 | `wrapMode` | `attributes` | `none`: put attributes on one line, `attributes`: wrap by the number of attributes |
 | `maxAttributesOnOneLine` | `2` | Wrap when the number of attributes exceeds this value |
 | `maxAttributesPerLine` | `null` | Attributes per line after wrapping (`null` for unlimited) |
@@ -184,14 +188,35 @@ Comments and trailing commas are allowed.
 | `noWrapMarkupExtensions` | `["Binding"]` | Markup extension names (as written) that `wrapMarkupExtensions` does not break. `x:Bind` is never broken |
 | `thicknessAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Spaces around commas are removed in comma-separated numbers, e.g. `0, 4` to `0,4`. `Value` of `Setter` is matched by `Property`. Space-separated values are not changed |
 | `commentPadding` | `null` | Number of spaces after `<!--` and before `-->` in single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
+| `indentComments` | `true` | Move the other lines of multi-line comments by the same width as `<!--`. They are not changed when one of them has too little indentation to move left |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level |
 
-Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding`, `formatMarkupExtensions`, `thicknessAttributes` and `endOfLine` (`xml:space="preserve"` elements are changed only by `endOfLine`).
+Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding`, `indentComments`, `formatMarkupExtensions`, `thicknessAttributes` and `endOfLine` (`xml:space="preserve"` elements are changed only by `endOfLine`).
 Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `collapseEmptyElements` is `whitespace`. Avalonia passes it to type converters (e.g. `SolidColorBrush`), so `whitespace` can change the result.
 
 XAML sets properties in the order of attributes. When the order matters (e.g. `Minimum`, `Maximum` and `Value` of `Slider`), put them in one group in the required order, such as `"Minimum, Maximum, Value"`.
 
 See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/main/docs/configuration-examples.md) for the output of each setting.
+
+## Excluding part of a file
+
+The part between `<!-- @formatter:off -->` and `<!-- @formatter:on -->` is not formatted. Without `@formatter:on`, the rest of the file is not formatted.
+
+```xml
+<Grid>
+    <!-- @formatter:off -->
+    <Button Grid.Row="0" Grid.Column="0"  Content="7"  Margin="4" />
+    <Button Grid.Row="0" Grid.Column="10" Content="+"  Margin="4" />
+    <!-- @formatter:on -->
+</Grid>
+```
+
+- The next `@formatter:on` ends the part, regardless of the element level.
+- A reason can follow the marker after a space or symbol, e.g. `<!-- @formatter:off: aligned by hand -->`.
+- The two comments are formatted like other comments.
+- `endOfLine`, `encoding` and `insertFinalNewline` are applied to the whole file.
+
+To exclude whole files, use `exclude`.
 
 ## Limitations
 
@@ -200,4 +225,4 @@ See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/ma
 - Undeclared namespace prefixes (e.g. MAUI 11 implicit namespaces) are not reported. WPF and WinUI files are handled as generic XAML.
 - The output is not compatible with XAML Styler.
 - `formatMarkupExtensions`, `wrapMarkupExtensions` and `thicknessAttributes` change only whitespace that the XAML parsers of WPF, WinUI 3, .NET MAUI and Avalonia ignore. Their build results are tested only with .NET MAUI 11.0 and Avalonia 12.0.
-- Tested with Visual Studio 2026 18.12 (x64), .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.
+- Tested with Visual Studio 2026 18.12 and 18.13 (x64), .NET MAUI 11.0, Avalonia 12.0 and WPF on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.

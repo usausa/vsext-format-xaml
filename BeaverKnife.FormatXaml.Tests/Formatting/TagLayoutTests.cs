@@ -1,6 +1,9 @@
 namespace BeaverKnife.FormatXaml.Core.Formatting;
 
+using System.Runtime.InteropServices;
+
 using BeaverKnife.FormatXaml.Core.Options;
+using BeaverKnife.FormatXaml.Core.Syntax;
 
 public sealed class TagLayoutTests
 {
@@ -34,12 +37,13 @@ public sealed class TagLayoutTests
             Format("<Window>\n  <Grid A=\"1\" B=\"2\" C=\"3\" />\n</Window>", FormatterOptions.Default with { IndentStyle = IndentStyle.Tab }));
     }
 
-    [Fact]
-    public void AlignmentUsesFormattedTextBeforeElement()
+    [Theory]
+    [InlineData("<Window   ><Grid   A=\"1\"/><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", "<Window><Grid A=\"1\" /><Grid A=\"1\"\n                            B=\"2\"\n                            C=\"3\" /></Window>")]
+    [InlineData("<Window><Grid A  =  \"1\" /><Grid A = \"1\" B=\"2\" C=\"3\" /></Window>", "<Window><Grid A=\"1\" /><Grid A=\"1\"\n                            B=\"2\"\n                            C=\"3\" /></Window>")]
+    [InlineData("<Window><Grid>a</Grid  ><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", "<Window><Grid>a</Grid><Grid A=\"1\"\n                            B=\"2\"\n                            C=\"3\" /></Window>")]
+    public void AlignmentUsesFormattedTextBeforeElement(string source, string expected)
     {
-        Assert.Equal(
-            "<Window><Grid A=\"1\" /><Grid A=\"1\"\n                            B=\"2\"\n                            C=\"3\" /></Window>",
-            Format("<Window   ><Grid   A=\"1\"/><Grid A=\"1\" B=\"2\" C=\"3\" /></Window>", NoBreakOptions));
+        Assert.Equal(expected, Format(source, NoBreakOptions));
     }
 
     [Fact]
@@ -64,11 +68,41 @@ public sealed class TagLayoutTests
     [InlineData("<Grid   Width=\"1\"\n   Height=\"2\"   />", "<Grid Width=\"1\" Height=\"2\" />")]
     [InlineData("<Grid/>", "<Grid />")]
     [InlineData("<Grid   />", "<Grid />")]
-    [InlineData("<Grid >\n</Grid >", "<Grid>\n</Grid >")]
+    [InlineData("<Grid >\n</Grid>", "<Grid>\n</Grid>")]
     [InlineData("<Grid Width=\"1\"\n>\n</Grid>", "<Grid Width=\"1\">\n</Grid>")]
-    [InlineData("<Grid Width = \"1\"   Height='2'/>", "<Grid Width = \"1\" Height='2' />")]
+    [InlineData("<Grid Width=\"1\"   Height='2'/>", "<Grid Width=\"1\" Height='2' />")]
     [InlineData("<Grid Tag=\"a>b\"   Name=\"c/>d\"   />", "<Grid Tag=\"a>b\" Name=\"c/>d\" />")]
     public void AttributesWithinLimitAreJoined(string source, string expected)
+    {
+        Assert.Equal(expected, Format(source, IndentOptions));
+    }
+
+    [Theory]
+    [InlineData("<Grid Width = \"1\" />", "<Grid Width=\"1\" />")]
+    [InlineData("<Grid Width =\"1\" />", "<Grid Width=\"1\" />")]
+    [InlineData("<Grid Width= '1' />", "<Grid Width='1' />")]
+    [InlineData("<Grid Width\t=\n    \"1\"   Height=\"2\" />", "<Grid Width=\"1\" Height=\"2\" />")]
+    [InlineData("<Grid xmlns:x = \"a\" Tag = \"b = c\" />", "<Grid xmlns:x=\"a\" Tag=\"b = c\" />")]
+    [InlineData("<Grid A = \"1\" B = \"2\" C = \"3\" />", "<Grid A=\"1\"\n    B=\"2\"\n    C=\"3\" />")]
+    public void SpacesAroundEqualsAreRemoved(string source, string expected)
+    {
+        Assert.Equal(expected, Format(source, IndentOptions));
+    }
+
+    [Fact]
+    public void SpacesAroundEqualsAreNotMeasured()
+    {
+        var options = FormatterOptions.Default with { MaxAttributesOnOneLine = 3, MaxLineLength = 30, WrapLongElements = true };
+
+        Assert.Equal("<Grid Width=\"1\" Height=\"2\" />", Format("<Grid Width     =     \"1\" Height=\"2\" />", options));
+    }
+
+    [Theory]
+    [InlineData("<Grid>\n    <Button />\n</Grid  >", "<Grid>\n    <Button />\n</Grid>")]
+    [InlineData("<x:Grid>\n    <Button />\n</x:Grid\n>", "<x:Grid>\n    <Button />\n</x:Grid>")]
+    [InlineData("<Grid>\n</Grid >", "<Grid>\n</Grid>")]
+    [InlineData("<TextBlock>a</TextBlock\t>", "<TextBlock>a</TextBlock>")]
+    public void SpacesInEndTagsAreRemoved(string source, string expected)
     {
         Assert.Equal(expected, Format(source, IndentOptions));
     }
@@ -189,17 +223,39 @@ public sealed class TagLayoutTests
     [Theory]
     [InlineData("<Window xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock xml:space=\"preserve\"   A=\"1\"   B=\"2\"><Run   Text=\"x\"/></TextBlock></Window>")]
     [InlineData("<Window xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Code  ><![CDATA[ <Grid   A=\"1\"/> ]]></x:Code></Window>")]
+    [InlineData("<Window><TextBlock xml:space = \"preserve\" A = \"1\"><Run Text = \"x\"></Run  ></TextBlock  ></Window>")]
+    [InlineData("<Window xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"><x:Code><![CDATA[a = b]]></x:Code  ></Window>")]
     public void ProtectedTagsAreUnchanged(string source)
     {
         Assert.Equal(source, Format(source, IndentOptions with { BreakElements = false }));
     }
 
     [Fact]
-    public void TextAndEndTagsAreUnchanged()
+    public void TextIsUnchanged()
     {
-        const string source = "<Window>  text  <!--  <Grid   A=\"1\"/>  -->  <?pi   x ?>  </Window  >";
+        const string source = "<Window>  text  <!--  <Grid   A = \"1\"/>  -->  <?pi   x = 1 ?>  </Window>";
 
         Assert.Equal(source, Format(source, IndentOptions));
+    }
+
+    [Theory]
+    [InlineData("<A><B X=\"1\" Y=\"2\" /><C Z = \"3\">a</C ></A>", true)]
+    [InlineData("<A><B X=\"1\" Y=\"2\" /><C xml:space=\"preserve\" Z = \"3\">a</C></A>", false)]
+    [InlineData("<A><B X=\"1\" Y=\"2\" /><C xml:space=\"preserve\" Z=\"3\">a</C ></A>", false)]
+    public void SafetyCheckComparesTagWhitespace(string source, bool expected)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var tokens = XamlScanner.Scan(source, token).Tokens.Span;
+        var edits = new List<TextEdit> { new(5, 13, " Y=\"2\" X=\"1\" ") };
+        for (var i = source.IndexOf("<C", StringComparison.Ordinal); i < source.Length; i++)
+        {
+            if ((source[i] == ' ') && ((source[i - 1] == '=') || (source[i + 1] is '=' or '>')))
+            {
+                edits.Add(new TextEdit(i, 1, string.Empty));
+            }
+        }
+
+        Assert.Equal(expected, XamlFormatter.IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, IndentOptions, false, token));
     }
 
     [Fact]

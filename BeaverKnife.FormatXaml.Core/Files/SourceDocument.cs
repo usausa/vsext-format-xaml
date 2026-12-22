@@ -1,4 +1,4 @@
-namespace BeaverKnife.FormatXaml.Tools.Files;
+namespace BeaverKnife.FormatXaml.Core.Files;
 
 using System.Buffers;
 using System.Security.Cryptography;
@@ -9,7 +9,7 @@ using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Formatting;
 using BeaverKnife.FormatXaml.Core.Options;
 
-internal sealed partial class SourceDocument
+public sealed partial class SourceDocument
 {
     private const string Utf8Name = "utf-8";
 

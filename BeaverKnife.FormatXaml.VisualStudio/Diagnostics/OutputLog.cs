@@ -48,7 +48,7 @@ public sealed class OutputLog : IDisposable
         switch (outcome.Kind)
         {
             case FormatOutcomeKind.Formatted:
-                builder.Append(CultureInfo.InvariantCulture, $"formatted ({outcome.EditCount} edits)");
+                builder.Append(CultureInfo.InvariantCulture, $"formatted ({outcome.EditCount} edits{(outcome.LeftUnsaved ? ", not saved" : string.Empty)})");
                 break;
             case FormatOutcomeKind.Unchanged:
                 builder.Append("unchanged");

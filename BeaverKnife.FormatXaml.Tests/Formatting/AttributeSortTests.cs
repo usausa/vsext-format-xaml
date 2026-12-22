@@ -19,6 +19,8 @@ public sealed class AttributeSortTests
     [InlineData("<Label Text=\"a\nb\" Margin=\"1\" />", "<Label Margin=\"1\" Text=\"a\nb\" />")]
     [InlineData("<Label Padding=\"1\" Margin=\"2\"></Label>", "<Label Margin=\"2\" Padding=\"1\" />")]
     [InlineData("<Label Padding=\"1\" Margin=\"2\">A</Label>", "<Label Margin=\"2\" Padding=\"1\">A</Label>")]
+    [InlineData("<Label Padding = \"1\" Margin= '2'></Label >", "<Label Margin='2' Padding=\"1\" />")]
+    [InlineData("<Label Padding = \"1\" Margin=\"2\">A</Label >", "<Label Margin=\"2\" Padding=\"1\">A</Label>")]
     [InlineData("<Label />", "<Label />")]
     [InlineData("<Label Text=\"t\" />", "<Label Text=\"t\" />")]
     public void AttributesAreSorted(string source, string expected)
@@ -98,11 +100,11 @@ public sealed class AttributeSortTests
         Assert.All(result.Edits, static x => Assert.True(String.IsNullOrWhiteSpace(x.Replacement)));
     }
 
-    [Fact]
-    public void ReorderedTagUsesSingleEdit()
+    [Theory]
+    [InlineData("<Label Text=\"t\"  Margin=\"1\"/>")]
+    [InlineData("<Label Text = \"t\"  Margin= \"1\"/>")]
+    public void ReorderedTagUsesSingleEdit(string source)
     {
-        const string source = "<Label Text=\"t\"  Margin=\"1\"/>";
-
         var result = XamlFormatter.Format(source, SortOptions, TestContext.Current.CancellationToken);
 
         var edit = Assert.Single(result.Edits);
@@ -117,6 +119,9 @@ public sealed class AttributeSortTests
 
     [Theory]
     [InlineData(" B=\"2\" A=\"1\" ", true)]
+    [InlineData(" B = \"2\" A=\"1\" ", true)]
+    [InlineData(" B='2' A=\"1\" ", false)]
+    [InlineData(" C=\"2\" A=\"1\" ", false)]
     [InlineData(" B=\"2\" ", false)]
     [InlineData(" B=\"2\" B=\"2\" ", false)]
     [InlineData(" B=\"3\" A=\"1\" ", false)]

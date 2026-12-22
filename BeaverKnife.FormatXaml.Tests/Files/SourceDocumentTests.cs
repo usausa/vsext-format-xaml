@@ -1,4 +1,4 @@
-namespace BeaverKnife.FormatXaml.Core.Cli;
+namespace BeaverKnife.FormatXaml.Core.Files;
 
 using System.Security.Cryptography;
 using System.Text;
@@ -6,7 +6,6 @@ using System.Text;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Formatting;
 using BeaverKnife.FormatXaml.Core.Options;
-using BeaverKnife.FormatXaml.Tools.Files;
 
 public sealed class SourceDocumentTests
 {

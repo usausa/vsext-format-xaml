@@ -83,6 +83,14 @@ public sealed class AttributeValueTests
     }
 
     [Fact]
+    public void SpacesAroundEqualsAreRemovedWithFormattedValues()
+    {
+        Assert.Equal(
+            "<Label Text=\"{Binding Name}\" Margin=\"1\" />",
+            Format("<Label Text = \"{Binding  Name}\" Margin =\"1\" />", MarkupExtensionOptions));
+    }
+
+    [Fact]
     public void ReorderedAttributesAreFormatted()
     {
         var options = MarkupExtensionOptions with { AttributeGroups = ["Margin", "Text"], SortAttributes = true };
@@ -92,12 +100,14 @@ public sealed class AttributeValueTests
             Format("<Label Text=\"{Binding  Name}\" Margin=\"1\" />", options));
     }
 
-    [Fact]
-    public void MarkupExtensionsAreWrappedAfterCommas()
+    [Theory]
+    [InlineData("<Label A=\"1\" TextColor=\"{AppThemeBinding Light=Red, Dark=Blue}\" Text=\"a\" />")]
+    [InlineData("<Label A=\"1\" TextColor\n=\t \"{AppThemeBinding Light=Red, Dark=Blue}\" Text=\"a\" />")]
+    public void MarkupExtensionsAreWrappedAfterCommas(string source)
     {
         Assert.Equal(
             "<Label A=\"1\"\n       TextColor=\"{AppThemeBinding Light=Red,\n                                   Dark=Blue}\"\n       Text=\"a\" />",
-            Format("<Label A=\"1\" TextColor=\"{AppThemeBinding Light=Red, Dark=Blue}\" Text=\"a\" />", WrapOptions));
+            Format(source, WrapOptions));
     }
 
     [Fact]

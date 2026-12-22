@@ -38,13 +38,18 @@ public static class XamlScanner
 
     private const string CodeElement = "Code";
 
+    private const string FormatterOff = "@formatter:off";
+
+    private const string FormatterOn = "@formatter:on";
+
     public static XamlScanResult Scan(string source, CancellationToken cancellationToken)
     {
         var tokens = new XamlToken[(source.AsSpan().Count('<') * 2) + 1];
         var count = 0;
         var attributes = new List<XamlAttributeToken>();
         var namespaces = new List<(string Prefix, string Uri)>();
-        var elements = new Stack<(int NamespaceCount, bool IsProtected)>();
+        var elements = new Stack<(int NamespaceCount, bool IsPreserved)>();
+        var excluded = false;
         var position = 0;
         while (position < source.Length)
         {
@@ -53,27 +58,27 @@ public static class XamlScanner
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var parentProtected = (elements.Count > 0) && elements.Peek().IsProtected;
+            var parentPreserved = (elements.Count > 0) && elements.Peek().IsPreserved;
             if (source[position] != '<')
             {
                 var textEnd = source.IndexOf('<', position);
                 textEnd = textEnd < 0 ? source.Length : textEnd;
-                tokens[count++] = new XamlToken(XamlTokenKind.Text, new TextRange(position, textEnd - position)) { IsProtected = parentProtected };
+                tokens[count++] = new XamlToken(XamlTokenKind.Text, new TextRange(position, textEnd - position)) { IsPreserved = parentPreserved };
                 position = textEnd;
             }
             else if (StartsWith(source, position, CommentStart))
             {
-                tokens[count] = CreateDelimited(source, position, CommentStart, CommentEnd, XamlTokenKind.Comment, parentProtected);
+                tokens[count] = CreateDelimited(source, position, CommentStart, CommentEnd, XamlTokenKind.Comment, parentPreserved);
                 position = tokens[count++].Range.End;
             }
             else if (StartsWith(source, position, CDataStart))
             {
-                tokens[count] = CreateDelimited(source, position, CDataStart, CDataEnd, XamlTokenKind.CData, parentProtected);
+                tokens[count] = CreateDelimited(source, position, CDataStart, CDataEnd, XamlTokenKind.CData, parentPreserved);
                 position = tokens[count++].Range.End;
             }
             else if (StartsWith(source, position, ProcessingInstructionStart))
             {
-                tokens[count] = CreateDelimited(source, position, ProcessingInstructionStart, ProcessingInstructionEnd, XamlTokenKind.ProcessingInstruction, parentProtected);
+                tokens[count] = CreateDelimited(source, position, ProcessingInstructionStart, ProcessingInstructionEnd, XamlTokenKind.ProcessingInstruction, parentPreserved);
                 position = tokens[count++].Range.End;
             }
             else if (StartsWith(source, position, EndTagStart))
@@ -84,7 +89,7 @@ public static class XamlScanner
                 tokens[count++] = new XamlToken(XamlTokenKind.EndTag, new TextRange(position, end - position))
                 {
                     Name = new TextRange(nameStart, nameEnd - nameStart),
-                    IsProtected = parentProtected
+                    IsPreserved = parentPreserved
                 };
 
                 var (elementNamespaceCount, _) = elements.Pop();
@@ -93,7 +98,7 @@ public static class XamlScanner
             }
             else
             {
-                tokens[count] = ScanStartTag(source, position, parentProtected, namespaces, attributes, out var namespaceCount);
+                tokens[count] = ScanStartTag(source, position, parentPreserved, namespaces, attributes, out var namespaceCount);
                 ref readonly var token = ref tokens[count++];
                 if (token.IsEmptyElement)
                 {
@@ -101,7 +106,7 @@ public static class XamlScanner
                 }
                 else
                 {
-                    elements.Push((namespaceCount, token.IsProtected));
+                    elements.Push((namespaceCount, token.IsPreserved));
                     if (elements.Count > MaxDepth)
                     {
                         return new XamlScanResult(tokens.AsMemory(0, count), CreateDepthDiagnostic(source, position));
@@ -110,12 +115,32 @@ public static class XamlScanner
 
                 position = token.Range.End;
             }
+
+            ref var last = ref tokens[count - 1];
+            if ((last.Kind == XamlTokenKind.Comment) && IsMarker(source.AsSpan(last.Range.Offset, last.Range.Length), excluded ? FormatterOn : FormatterOff))
+            {
+                if (excluded)
+                {
+                    IncludeWhitespace(source, ref tokens[count - 2]);
+                }
+
+                excluded = !excluded;
+            }
+            else if (excluded)
+            {
+                last = last with { IsExcluded = true };
+            }
+        }
+
+        if (excluded)
+        {
+            IncludeWhitespace(source, ref tokens[count - 1]);
         }
 
         return new XamlScanResult(tokens.AsMemory(0, count), null);
     }
 
-    private static XamlToken ScanStartTag(string source, int position, bool parentProtected, List<(string Prefix, string Uri)> namespaces, List<XamlAttributeToken> attributes, out int namespaceCount)
+    private static XamlToken ScanStartTag(string source, int position, bool parentPreserved, List<(string Prefix, string Uri)> namespaces, List<XamlAttributeToken> attributes, out int namespaceCount)
     {
         namespaceCount = namespaces.Count;
 
@@ -181,7 +206,7 @@ public static class XamlScanner
             Name = name,
             Attributes = [.. attributes],
             IsEmptyElement = isEmpty,
-            IsProtected = parentProtected || preserve || IsCodeElement(source.AsSpan(name.Offset, name.Length), namespaces)
+            IsPreserved = parentPreserved || preserve || IsCodeElement(source.AsSpan(name.Offset, name.Length), namespaces)
         };
     }
 
@@ -207,10 +232,26 @@ public static class XamlScanner
         return !prefix.IsEmpty;
     }
 
-    private static XamlToken CreateDelimited(string source, int position, string start, string end, XamlTokenKind kind, bool isProtected)
+    private static XamlToken CreateDelimited(string source, int position, string start, string end, XamlTokenKind kind, bool isPreserved)
     {
         var next = source.IndexOf(end, position + start.Length, StringComparison.Ordinal) + end.Length;
-        return new XamlToken(kind, new TextRange(position, next - position)) { IsProtected = isProtected };
+        return new XamlToken(kind, new TextRange(position, next - position)) { IsPreserved = isPreserved };
+    }
+
+    private static bool IsMarker(ReadOnlySpan<char> comment, string marker)
+    {
+        var text = comment[CommentStart.Length..].TrimStart(" \t\r\n");
+        return text.StartsWith(marker, StringComparison.Ordinal) && !IsWordCharacter(text[marker.Length]);
+    }
+
+    private static bool IsWordCharacter(char c) => Char.IsLetterOrDigit(c) || (c == '_');
+
+    private static void IncludeWhitespace(string source, ref XamlToken token)
+    {
+        if ((token.Kind == XamlTokenKind.Text) && XmlWhitespace.IsWhitespace(source.AsSpan(token.Range.Offset, token.Range.Length)))
+        {
+            token = token with { IsExcluded = false };
+        }
     }
 
     private static Diagnostic CreateDepthDiagnostic(string source, int offset)

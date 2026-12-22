@@ -10,5 +10,9 @@ public readonly record struct XamlToken(XamlTokenKind Kind, TextRange Range)
 
     public bool IsEmptyElement { get; init; }
 
-    public bool IsProtected { get; init; }
+    public bool IsPreserved { get; init; }
+
+    public bool IsExcluded { get; init; }
+
+    public bool IsProtected => IsPreserved || IsExcluded;
 }

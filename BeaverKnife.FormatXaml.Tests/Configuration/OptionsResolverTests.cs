@@ -143,6 +143,22 @@ public sealed class OptionsResolverTests
     }
 
     [Theory]
+    [InlineData("none", TrimBlankLines.None)]
+    [InlineData("nested", TrimBlankLines.Nested)]
+    [InlineData("all", TrimBlankLines.All)]
+    public void TrimBlankLinesIsApplied(string value, TrimBlankLines expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""{ "trimBlankLines": "{{value}}" }""");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(expected, Assert.IsType<FormatterOptions>(result.Options).TrimBlankLines);
+        Assert.Equal(value, Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.TrimBlankLines).Value);
+    }
+
+    [Theory]
     [InlineData("0", 0)]
     [InlineData("2", 2)]
     [InlineData("null", null)]
@@ -155,6 +171,20 @@ public sealed class OptionsResolverTests
 
         Assert.Empty(result.Diagnostics);
         Assert.Equal(FormatterOptions.Default with { CommentPadding = expected }, result.Options);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void IndentCommentsIsApplied(string value, bool expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, $$"""{ "indentComments": {{value}} }""");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(FormatterOptions.Default with { IndentComments = expected }, result.Options);
     }
 
     [Theory]
@@ -425,6 +455,8 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.CommentPadding, "-1")]
     [InlineData(ConfigurationKeys.CommentPadding, "1.5")]
     [InlineData(ConfigurationKeys.CommentPadding, "\"1\"")]
+    [InlineData(ConfigurationKeys.IndentComments, "\"true\"")]
+    [InlineData(ConfigurationKeys.IndentComments, "null")]
     [InlineData(ConfigurationKeys.FillFirstLine, "1")]
     [InlineData(ConfigurationKeys.FirstLineAttributes, "\"x:Name\"")]
     [InlineData(ConfigurationKeys.FirstLineAttributes, "[1]")]
@@ -445,6 +477,9 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.InlineElements, "[\"a b\"]")]
     [InlineData(ConfigurationKeys.MaxBlankLines, "-1")]
     [InlineData(ConfigurationKeys.MaxBlankLines, "1.5")]
+    [InlineData(ConfigurationKeys.TrimBlankLines, "\"root\"")]
+    [InlineData(ConfigurationKeys.TrimBlankLines, "true")]
+    [InlineData(ConfigurationKeys.TrimBlankLines, "null")]
     [InlineData(ConfigurationKeys.Exclude, "\"obj\"")]
     [InlineData(ConfigurationKeys.Exclude, "[1]")]
     [InlineData(ConfigurationKeys.Exclude, "[\"\"]")]

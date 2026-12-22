@@ -95,7 +95,7 @@ internal sealed class AttributeValueFormatter
             return null;
         }
 
-        SetAlignment(linePrefix, source.AsSpan(attribute.Name.Offset, attribute.Value.Offset + 1 - attribute.Name.Offset));
+        SetAlignment(linePrefix, attribute.Name.Length + 2);
         Write(value, wrapLineBreak);
         return GetChanged(value);
     }
@@ -196,32 +196,20 @@ internal sealed class AttributeValueFormatter
         return false;
     }
 
-    private void SetAlignment(ReadOnlySpan<char> linePrefix, ReadOnlySpan<char> head)
+    private void SetAlignment(ReadOnlySpan<char> linePrefix, int headLength)
     {
-        var length = linePrefix.Length + head.Length;
-        if (alignment.Length < length)
+        alignmentLength = linePrefix.Length + headLength;
+        if (alignment.Length < alignmentLength)
         {
-            alignment = new char[Math.Max(length, alignment.Length * 2)];
+            alignment = new char[Math.Max(alignmentLength, alignment.Length * 2)];
         }
 
-        alignmentLength = 0;
-        AppendAlignment(linePrefix);
-        AppendAlignment(head);
-    }
-
-    private void AppendAlignment(ReadOnlySpan<char> text)
-    {
-        foreach (var c in text)
+        for (var i = 0; i < linePrefix.Length; i++)
         {
-            if (c is '\r' or '\n')
-            {
-                alignmentLength = 0;
-            }
-            else
-            {
-                alignment[alignmentLength++] = c == '\t' ? '\t' : ' ';
-            }
+            alignment[i] = linePrefix[i] == '\t' ? '\t' : ' ';
         }
+
+        alignment.AsSpan(linePrefix.Length, headLength).Fill(' ');
     }
 
     private void Write(ReadOnlySpan<char> value, string? wrapLineBreak)

@@ -23,9 +23,13 @@ internal static class LineBreak
         _ => null
     };
 
-    public static string Select(string source, EndOfLine? endOfLine) => Get(endOfLine) ?? Detect(source);
+    public static string Select(string source, EndOfLine? endOfLine, out bool mixed)
+    {
+        mixed = false;
+        return Get(endOfLine) ?? Detect(source, out mixed);
+    }
 
-    public static string Detect(string source)
+    public static string Detect(string source, out bool mixed)
     {
         var lf = new Counter(Lf);
         var crLf = new Counter(CrLf);
@@ -59,6 +63,7 @@ internal static class LineBreak
         }
 
         var selected = Select(Select(lf, crLf), cr);
+        mixed = selected.Count != lf.Count + crLf.Count + cr.Count;
         return selected.Count == 0 ? Lf : selected.Value;
     }
 

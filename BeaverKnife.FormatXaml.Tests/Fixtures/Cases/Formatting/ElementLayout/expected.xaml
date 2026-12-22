@@ -27,8 +27,8 @@
             </Label.FormattedText>
         </Label>
         <!--
-            comment
-          -->
+          comment
+        -->
         <Button Text="OK"
                 Command="{Binding OkCommand}"
                 Margin="4" />

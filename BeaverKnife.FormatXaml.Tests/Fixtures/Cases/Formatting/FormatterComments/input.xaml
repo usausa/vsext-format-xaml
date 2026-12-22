@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Sample.FormatterCommentsPage">
+
+  <VerticalStackLayout>
+
+    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+      <!--@formatter:off: aligned by hand-->
+      <Button Text="7" Margin="0, 4" Grid.Row="0" Grid.Column="0"  />
+      <Button Text="8" Margin="4, 0" Grid.Row="0" Grid.Column="10" />
+
+
+
+      <!--Labels-->
+      <Label Text="{Binding   Name}"></Label>  <Label Text = "A" ></Label >
+
+      <!--@formatter:on-->
+      <Button Text="9" Margin="0, 4" Grid.Row="1" Grid.Column="1"  ></Button>
+    </Grid>
+
+    <Border><!-- @formatter:off -->
+      <Label   Text="In range" />
+    </Border  >
+      <Label   Text="Also in range" />
+        <!--
+          @formatter:on
+          Formatted again.
+        -->
+      <Label   Text="Formatted" /><Label Text="{Binding   Name}"/>
+
+    <!-- @formatter:off -->
+    <Border  xml:space="preserve">
+      <!-- @formatter:on -->
+      <Label   Text="Preserved" />
+    </Border>
+    <Label   Text="Formatted" />
+    <!-- @formatter:off -->
+
+  </VerticalStackLayout  >
+</ContentPage   >

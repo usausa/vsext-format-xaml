@@ -19,6 +19,13 @@ public static class OptionsResolver
         ("tab", IndentStyle.Tab)
     ];
 
+    private static readonly (string Name, TrimBlankLines Value)[] TrimModes =
+    [
+        ("none", TrimBlankLines.None),
+        ("nested", TrimBlankLines.Nested),
+        ("all", TrimBlankLines.All)
+    ];
+
     private static readonly (string Name, WrapMode Value)[] WrapModes =
     [
         ("none", WrapMode.None),
@@ -84,6 +91,7 @@ public static class OptionsResolver
         [ConfigurationKeys.BreakElements] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.InlineElements] = [JsonTokenType.StartArray],
         [ConfigurationKeys.MaxBlankLines] = [JsonTokenType.Number, JsonTokenType.Null],
+        [ConfigurationKeys.TrimBlankLines] = [JsonTokenType.String],
         [ConfigurationKeys.WrapMode] = [JsonTokenType.String],
         [ConfigurationKeys.MaxAttributesOnOneLine] = [JsonTokenType.Number],
         [ConfigurationKeys.MaxAttributesPerLine] = [JsonTokenType.Number, JsonTokenType.Null],
@@ -108,7 +116,8 @@ public static class OptionsResolver
         [ConfigurationKeys.WrapMarkupExtensions] = [JsonTokenType.String],
         [ConfigurationKeys.NoWrapMarkupExtensions] = [JsonTokenType.StartArray],
         [ConfigurationKeys.ThicknessAttributes] = [JsonTokenType.StartArray],
-        [ConfigurationKeys.CommentPadding] = [JsonTokenType.Number, JsonTokenType.Null]
+        [ConfigurationKeys.CommentPadding] = [JsonTokenType.Number, JsonTokenType.Null],
+        [ConfigurationKeys.IndentComments] = [JsonTokenType.True, JsonTokenType.False]
     };
 
     private static readonly Dictionary<string, ResolvedValue> Defaults = CreateDefaults();
@@ -152,6 +161,7 @@ public static class OptionsResolver
             (ConfigurationKeys.BreakElements, GetName(Booleans, options.BreakElements)),
             (ConfigurationKeys.InlineElements, ConfigurationFileReader.FormatList(options.InlineElements)),
             (ConfigurationKeys.MaxBlankLines, options.MaxBlankLines is { } maxBlankLines ? FormatNumber(maxBlankLines) : Null),
+            (ConfigurationKeys.TrimBlankLines, GetName(TrimModes, options.TrimBlankLines)),
             (ConfigurationKeys.WrapMode, GetName(WrapModes, options.WrapMode)),
             (ConfigurationKeys.MaxAttributesOnOneLine, FormatNumber(options.MaxAttributesOnOneLine)),
             (ConfigurationKeys.MaxAttributesPerLine, options.MaxAttributesPerLine is { } perLine ? FormatNumber(perLine) : Null),
@@ -177,6 +187,7 @@ public static class OptionsResolver
             (ConfigurationKeys.NoWrapMarkupExtensions, ConfigurationFileReader.FormatList(options.NoWrapMarkupExtensions)),
             (ConfigurationKeys.ThicknessAttributes, EmptyList),
             (ConfigurationKeys.CommentPadding, Null),
+            (ConfigurationKeys.IndentComments, GetName(Booleans, options.IndentComments)),
             (ConfigurationKeys.Exclude, EmptyList)
         };
 
@@ -409,6 +420,7 @@ public static class OptionsResolver
             BreakElements = ParseName(values[ConfigurationKeys.BreakElements], Booleans, defaults.BreakElements, diagnostics),
             InlineElements = lists.GetValueOrDefault(ConfigurationKeys.InlineElements) ?? defaults.InlineElements,
             MaxBlankLines = maxBlankLines,
+            TrimBlankLines = ParseName(values[ConfigurationKeys.TrimBlankLines], TrimModes, defaults.TrimBlankLines, diagnostics),
             WrapMode = ParseName(values[ConfigurationKeys.WrapMode], WrapModes, defaults.WrapMode, diagnostics),
             MaxAttributesOnOneLine = ParseNumber(values[ConfigurationKeys.MaxAttributesOnOneLine], 0, defaults.MaxAttributesOnOneLine, diagnostics),
             MaxAttributesPerLine = maxAttributesPerLine,
@@ -434,6 +446,7 @@ public static class OptionsResolver
             NoWrapMarkupExtensions = lists.GetValueOrDefault(ConfigurationKeys.NoWrapMarkupExtensions) ?? defaults.NoWrapMarkupExtensions,
             ThicknessAttributes = lists.GetValueOrDefault(ConfigurationKeys.ThicknessAttributes) ?? [],
             CommentPadding = commentPadding,
+            IndentComments = ParseName(values[ConfigurationKeys.IndentComments], Booleans, defaults.IndentComments, diagnostics),
             EndOfLine = ParseNullableName(values[ConfigurationKeys.EndOfLine], EndOfLines, diagnostics),
             Encoding = ParseNullableName(values[ConfigurationKeys.Encoding], Encodings, diagnostics),
             InsertFinalNewline = ParseNullableName(values[ConfigurationKeys.InsertFinalNewline], Booleans, diagnostics),

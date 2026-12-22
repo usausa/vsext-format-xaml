@@ -2,8 +2,7 @@ namespace BeaverKnife.FormatXaml.Tools.Commands;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
-using BeaverKnife.FormatXaml.Core.Formatting;
-using BeaverKnife.FormatXaml.Core.Options;
+using BeaverKnife.FormatXaml.Core.Files;
 using BeaverKnife.FormatXaml.Tools.Files;
 using BeaverKnife.FormatXaml.Tools.Reports;
 
@@ -40,7 +39,8 @@ internal sealed class FormatRunner
                 }
                 else
                 {
-                    files.Add(Process(fullPath, environment.ReadStandardInput(), configuration, output, request.IncludeTextHash, cancellationToken));
+                    var result = FileFormatter.Format(environment.ReadStandardInput(), configuration, output == FormatOutput.StandardOutput, cancellationToken);
+                    files.Add(CreateResult(fullPath, result, output, request.IncludeTextHash));
                 }
             }
             else
@@ -108,101 +108,31 @@ internal sealed class FormatRunner
 
     private FileResult ProcessFile(string fullPath, ResolvedConfiguration configuration, FormatOutput output, bool includeTextHash, CancellationToken cancellationToken)
     {
-        byte[] bytes;
-        try
-        {
-            bytes = File.ReadAllBytes(fullPath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            var diagnostic = new Diagnostic(DiagnosticCodes.IoError, DiagnosticSeverity.Error, ex.Message, null, null, null, null);
-            return CreateError(fullPath, null, null, [diagnostic]);
-        }
-
-        return Process(fullPath, bytes, configuration, output, includeTextHash, cancellationToken);
+        var result = output == FormatOutput.Write
+            ? FileFormatter.FormatAndWrite(fullPath, configuration, cancellationToken)
+            : FileFormatter.Format(fullPath, configuration, output == FormatOutput.StandardOutput, cancellationToken);
+        return CreateResult(fullPath, result, output, includeTextHash);
     }
 
-    private FileResult Process(string fullPath, byte[] bytes, ResolvedConfiguration configuration, FormatOutput output, bool includeTextHash, CancellationToken cancellationToken)
+    private FileResult CreateResult(string fullPath, FileFormatResult result, FormatOutput output, bool includeTextHash)
     {
-        var document = SourceDocument.Decode(bytes, out var encodingDiagnostic);
-        if (encodingDiagnostic is not null)
+        var status = result.Status switch
         {
-            return CreateError(fullPath, null, null, [encodingDiagnostic]);
-        }
-
-        var hash = includeTextHash ? document.TextHash : null;
-
-        if (configuration.Options is not { } options)
-        {
-            return CreateError(fullPath, hash, document.Encoding, configuration.Diagnostics);
-        }
-
-        var result = XamlFormatter.Format(document.Text, options, cancellationToken);
-        if (result.Status != FormatStatus.Success)
-        {
-            return CreateError(fullPath, hash, document.Encoding, result.Diagnostics);
-        }
-
-        var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
-        var encoding = options.Encoding ?? document.Encoding;
-        var converted = encoding != document.Encoding;
-        var edits = converted ? AddDeclarationEdit(document, encoding, result.Edits) : result.Edits;
-        if (edits is null)
-        {
-            return CreateError(fullPath, hash, document.Encoding, [CreateInternalError("Generated edits are invalid.")]);
-        }
-
-        if ((edits.Count == 0) && !converted)
-        {
-            var unchanged = new FileResult(path, FileStatus.Unchanged, hash, [], []) { SourceEncoding = document.Encoding, OutputEncoding = encoding };
-            return output == FormatOutput.StandardOutput ? unchanged with { Content = bytes } : unchanged;
-        }
-
-        byte[]? content = null;
-        if ((output != FormatOutput.Report) || converted)
-        {
-            var text = TextEdits.Apply(document.Text, edits);
-            content = SourceDocument.Encode(text, encoding);
-            if (converted && !SourceDocument.IsEncoded(content, text, encoding))
-            {
-                return CreateError(fullPath, hash, document.Encoding, [CreateInternalError("The converted file cannot be read back.")]);
-            }
-        }
-
-        var changed = new FileResult(path, FileStatus.Formatted, hash, [], edits) { SourceEncoding = document.Encoding, OutputEncoding = encoding };
-        if (output == FormatOutput.Report)
-        {
-            return changed with { Status = FileStatus.NeedsFormatting, Source = document.Text };
-        }
-
-        if (output == FormatOutput.StandardOutput)
-        {
-            return changed with { Content = content };
-        }
-
-        var writeDiagnostic = SafeFileWriter.Write(fullPath, document.Bytes, content!);
-        return writeDiagnostic is null ? changed : CreateError(fullPath, hash, document.Encoding, [writeDiagnostic]);
-    }
-
-    private static List<TextEdit>? AddDeclarationEdit(SourceDocument document, FileEncoding encoding, IEnumerable<TextEdit> edits)
-    {
-        var list = edits.ToList();
-        if (document.CreateDeclarationEdit(encoding) is not { } declaration)
-        {
-            return list;
-        }
-
-        var index = list.FindIndex(x => x.Offset >= declaration.Offset);
-        list.Insert(index < 0 ? list.Count : index, declaration);
-        return TextEdits.IsValid(document.Text, list) ? list : null;
-    }
-
-    private static Diagnostic CreateInternalError(string message) =>
-        new(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, message, null, null, null, null);
-
-    private FileResult CreateError(string fullPath, string? hash, FileEncoding? encoding, IReadOnlyList<Diagnostic> diagnostics) =>
-        new(PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory), FileStatus.Error, hash, PathDisplay.ToDisplay(diagnostics, environment.CurrentDirectory), [])
-        {
-            SourceEncoding = encoding
+            FileFormatStatus.Unchanged => FileStatus.Unchanged,
+            FileFormatStatus.Formatted => output == FormatOutput.Report ? FileStatus.NeedsFormatting : FileStatus.Formatted,
+            _ => FileStatus.Error
         };
+        return new FileResult(
+            PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory),
+            status,
+            includeTextHash ? result.Source?.TextHash : null,
+            PathDisplay.ToDisplay(result.Diagnostics, environment.CurrentDirectory),
+            result.Edits)
+        {
+            Source = status == FileStatus.NeedsFormatting ? result.Source?.Text : null,
+            SourceEncoding = result.Source?.Encoding,
+            OutputEncoding = result.OutputEncoding,
+            Content = output == FormatOutput.StandardOutput ? result.Content : null
+        };
+    }
 }

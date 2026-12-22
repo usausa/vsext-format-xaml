@@ -19,6 +19,8 @@ public sealed class ExtensionEntrypoint : Extension
 
     private ErrorListReporter? errorListReporter;
 
+    private BulkFormatter? bulkFormatter;
+
     private SaveFormattingListener? saveFormattingListener;
 
     public override ExtensionConfiguration ExtensionConfiguration => new()
@@ -50,6 +52,7 @@ public sealed class ExtensionEntrypoint : Extension
         serviceCollection.AddSingleton(provider => GetOutputLog(provider.GetRequiredService<VisualStudioExtensibility>()));
         serviceCollection.AddSingleton(provider => GetDocumentFormatter(provider.GetRequiredService<VisualStudioExtensibility>()));
         serviceCollection.AddSingleton(provider => GetErrorListReporter(provider.GetRequiredService<VisualStudioExtensibility>()));
+        serviceCollection.AddSingleton(provider => GetBulkFormatter(provider.GetRequiredService<VisualStudioExtensibility>()));
         serviceCollection.AddSingleton(provider => GetSaveFormattingListener(provider.GetRequiredService<VisualStudioExtensibility>()));
     }
 
@@ -84,6 +87,17 @@ public sealed class ExtensionEntrypoint : Extension
         lock (sync)
         {
             return errorListReporter ??= new ErrorListReporter(extensibility, joinableTaskFactory, formatter, log);
+        }
+    }
+
+    private BulkFormatter GetBulkFormatter(VisualStudioExtensibility extensibility)
+    {
+        var formatter = GetDocumentFormatter(extensibility);
+        var log = GetOutputLog(extensibility);
+        var reporter = GetErrorListReporter(extensibility);
+        lock (sync)
+        {
+            return bulkFormatter ??= new BulkFormatter(extensibility, formatter, log, reporter);
         }
     }
 

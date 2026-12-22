@@ -1,0 +1,10 @@
+{
+  "options": {
+    "trimBlankLines": "nested",
+    "attributeGroups": [ "x:Name", "Grid.*", "*" ],
+    "sortAttributes": true,
+    "formatMarkupExtensions": true,
+    "thicknessAttributes": [ "Margin" ],
+    "commentPadding": 1
+  }
+}

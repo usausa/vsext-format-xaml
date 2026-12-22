@@ -66,6 +66,7 @@ public sealed class ConfigMigrateTests
         Assert.True(options.BreakElements);
         Assert.Null(options.MaxBlankLines);
         Assert.Equal(CollapseEmptyElements.Whitespace, options.CollapseEmptyElements);
+        Assert.True(options.IndentComments);
     }
 
     [Fact]
@@ -87,7 +88,7 @@ public sealed class ConfigMigrateTests
         Assert.Contains("approximate FormatMarkupExtension = true (default) -> formatMarkupExtensions = true, wrapMarkupExtensions = \"always\", separateMarkupExtensions = true: Values that cannot be parsed are not changed. x:Bind values and x: attributes are kept on one line.", result.Output, StringComparison.Ordinal);
         Assert.Contains("converted   NoNewLineMarkupExtensions = \"x:Bind, Binding\" (default) -> noWrapMarkupExtensions = [1 items]", result.Output, StringComparison.Ordinal);
         Assert.Contains("unknown     Unknown = 1 (line 17)", result.Output, StringComparison.Ordinal);
-        Assert.Contains("approximate (element layout) = always (default) -> indentElements = true, breakElements = true, maxBlankLines = null: XAML Styler also changes the whitespace in text and comments.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("approximate (element layout) = always (default) -> indentElements = true, breakElements = true, maxBlankLines = null, indentComments = true: XAML Styler also changes the whitespace in text and aligns the lines of multi-line comments.", result.Output, StringComparison.Ordinal);
         Assert.True(result.Output.IndexOf("(element layout)", StringComparison.Ordinal) < result.Output.IndexOf("Unknown = 1", StringComparison.Ordinal));
         Assert.Contains("\"attributeGroups\": [", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(temp.Combine(ConfigurationKeys.FileName)));

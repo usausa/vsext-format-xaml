@@ -1,5 +1,8 @@
 {
   "BeaverKnife.FormatXaml.VisualStudio.Commands.FormatDocumentCommand.DisplayName": "Format XAML Document",
+  "BeaverKnife.FormatXaml.VisualStudio.Commands.FormatSolutionCommand.DisplayName": "Format XAML in Solution",
+  "BeaverKnife.FormatXaml.VisualStudio.Commands.FormatProjectCommand.DisplayName": "Format XAML in Project",
+  "BeaverKnife.FormatXaml.VisualStudio.Commands.FormatFolderCommand.DisplayName": "Format XAML in Folder",
   "BeaverKnife.FormatXaml.VisualStudio.Settings.Category.DisplayName": "Format XAML",
   "BeaverKnife.FormatXaml.VisualStudio.Settings.FormatOnSave.DisplayName": "Format on save",
   "BeaverKnife.FormatXaml.VisualStudio.Settings.FormatOnSave.Description": "Format .xaml and .axaml files when they are saved.",

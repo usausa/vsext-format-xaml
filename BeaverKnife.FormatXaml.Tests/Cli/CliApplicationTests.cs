@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
-using BeaverKnife.FormatXaml.Tools.Files;
+using BeaverKnife.FormatXaml.Core.Files;
 
 public sealed class CliApplicationTests
 {

@@ -44,7 +44,27 @@ public static class XamlFormatter
         }
 
         var tokens = scan.Tokens.Span;
-        var lineBreak = LineBreak.Select(source, options.EndOfLine);
+        var lineBreak = LineBreak.Select(source, options.EndOfLine, out var mixed);
+        var edits = CreateEdits(source, tokens, options, lineBreak, cancellationToken);
+        if (mixed && (edits is not null))
+        {
+            var outputLineBreak = LineBreak.Detect(TextEdits.Apply(source, edits), out _);
+            if (outputLineBreak != lineBreak)
+            {
+                edits = CreateEdits(source, tokens, options, outputLineBreak, cancellationToken);
+            }
+        }
+
+        if (edits is null)
+        {
+            return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
+        }
+
+        return new FormatResult(FormatStatus.Success, edits, []);
+    }
+
+    private static List<TextEdit>? CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, CancellationToken cancellationToken)
+    {
         var edits = TagLayout.CreateEdits(source, tokens, options, lineBreak, cancellationToken);
         if (options.InsertFinalNewline is { } insertFinalNewline)
         {
@@ -53,12 +73,7 @@ public static class XamlFormatter
 
         var converted = options.EndOfLine is not null ? LineBreak.Convert(source, edits, lineBreak, cancellationToken) : null;
         edits = converted ?? edits;
-        if (!IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, options, converted is not null, cancellationToken))
-        {
-            return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
-        }
-
-        return new FormatResult(FormatStatus.Success, edits, []);
+        return IsSafe(source, CollectionsMarshal.AsSpan(edits), tokens, options, converted is not null, cancellationToken) ? edits : null;
     }
 
     private static void ValidateOptions(FormatterOptions options)
@@ -212,7 +227,7 @@ public static class XamlFormatter
             }
         }
 
-        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, new Comparison(lineBreaksConverted, options.CommentPadding is not null, formatter), cancellationToken);
+        return !rescan || IsEquivalent(source, TextEdits.Apply(source, edits), tokens, new Comparison(lineBreaksConverted, options.CommentPadding is not null, options.IndentComments, formatter), cancellationToken);
     }
 
     private static bool IsAfterHyphenBeforeCommentEnd(string source, int offset, int end) =>
@@ -310,13 +325,19 @@ public static class XamlFormatter
             {
                 var beforeText = GetText(source, before.Range);
                 var afterText = GetText(output, after.Range);
-                if (comparison.IgnoreCommentPadding && (before.Kind == XamlTokenKind.Comment) && !before.IsProtected)
+                var isComment = (before.Kind == XamlTokenKind.Comment) && !before.IsProtected;
+                if ((before.Kind == XamlTokenKind.EndTag) && !before.IsProtected)
+                {
+                    beforeText = GetText(source, before.Name);
+                    afterText = GetText(output, after.Name);
+                }
+                else if (comparison.IgnoreCommentPadding && isComment)
                 {
                     beforeText = GetCommentBody(beforeText);
                     afterText = GetCommentBody(afterText);
                 }
 
-                if (!AreEqual(beforeText, afterText, comparison.IgnoreLineBreaks))
+                if (!AreEqual(beforeText, afterText, comparison.IgnoreLineBreaks, comparison.IgnoreCommentIndent && isComment))
                 {
                     return false;
                 }
@@ -402,23 +423,25 @@ public static class XamlFormatter
             return true;
         }
 
-        return (comparison.Values is { } values) &&
-               AreEqual(GetHead(source, before), GetHead(output, after), comparison.IgnoreLineBreaks) &&
-               (source[before.Value.End - 1] == output[after.Value.End - 1]) &&
-               values.IsEquivalent(source, token, before, output.AsSpan(after.Value.Offset + 1, after.Value.Length - 2));
+        if (token.IsProtected || !GetText(source, before.Name).SequenceEqual(GetText(output, after.Name)))
+        {
+            return false;
+        }
+
+        return AreEqual(GetText(source, before.Value), GetText(output, after.Value), comparison.IgnoreLineBreaks) ||
+               ((comparison.Values is { } values) &&
+                (source[before.Value.Offset] == output[after.Value.Offset]) &&
+                values.IsEquivalent(source, token, before, output.AsSpan(after.Value.Offset + 1, after.Value.Length - 2)));
     }
 
-    private static ReadOnlySpan<char> GetHead(string text, in XamlAttributeToken attribute) =>
-        text.AsSpan(attribute.Name.Offset, attribute.Value.Offset + 1 - attribute.Name.Offset);
-
-    private static bool AreEqual(ReadOnlySpan<char> x, ReadOnlySpan<char> y, bool ignoreLineBreaks)
+    private static bool AreEqual(ReadOnlySpan<char> x, ReadOnlySpan<char> y, bool ignoreLineBreaks, bool ignoreIndent = false)
     {
         if (x.SequenceEqual(y))
         {
             return true;
         }
 
-        if (!ignoreLineBreaks)
+        if (!ignoreLineBreaks && !ignoreIndent)
         {
             return false;
         }
@@ -432,8 +455,20 @@ public static class XamlFormatter
                 return (i < 0) && (j < 0) && x.SequenceEqual(y);
             }
 
-            x = x[(i + GetLineBreakLength(x, i))..];
-            y = y[(j + GetLineBreakLength(y, j))..];
+            var xLength = GetLineBreakLength(x, i);
+            var yLength = GetLineBreakLength(y, j);
+            if (!ignoreLineBreaks && !x.Slice(i, xLength).SequenceEqual(y.Slice(j, yLength)))
+            {
+                return false;
+            }
+
+            x = x[(i + xLength)..];
+            y = y[(j + yLength)..];
+            if (ignoreIndent)
+            {
+                x = x.TrimStart(" \t");
+                y = y.TrimStart(" \t");
+            }
         }
     }
 
@@ -465,5 +500,5 @@ public static class XamlFormatter
 
     private static FormatResult Fail(FormatStatus status, Diagnostic diagnostic) => new(status, [], [diagnostic]);
 
-    private readonly record struct Comparison(bool IgnoreLineBreaks, bool IgnoreCommentPadding, AttributeValueFormatter? Values);
+    private readonly record struct Comparison(bool IgnoreLineBreaks, bool IgnoreCommentPadding, bool IgnoreCommentIndent, AttributeValueFormatter? Values);
 }

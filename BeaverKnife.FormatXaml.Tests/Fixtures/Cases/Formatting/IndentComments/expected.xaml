@@ -1,0 +1,32 @@
+<!--
+    Header
+-->
+<Grid>
+    <!-- Two spaces
+         aligned
+           deeper -->
+    <StackPanel>
+        <!--<Button Content="Old"
+                Margin="4" />
+
+        <Button Content="Older" />-->
+        <!--
+      Left of the comment start
+        -->
+        <!--<Border>
+            <Label />
+        </Border>-->
+        <Button Content="OK" /><!-- After a button
+                                    aligned -->
+    </StackPanel>
+    <!-- Not enough space
+  to the left
+            -->
+    <!-- Not moved
+  as written
+            -->
+    <TextBlock>Text <!-- inline
+                         aligned --> text</TextBlock>
+    <TextBlock xml:space="preserve"><!-- preserved
+as written --></TextBlock>
+</Grid>

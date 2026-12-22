@@ -13,6 +13,7 @@ public sealed class LineEndingTests
     [InlineData("<Grid Tag=\"a\r\nb\rc\nd\" />", EndOfLine.Lf, "<Grid Tag=\"a\nb\nc\nd\" />")]
     [InlineData("<Grid Tag=\"a\r\nb\rc\nd\" />", EndOfLine.CrLf, "<Grid Tag=\"a\r\nb\r\nc\r\nd\" />")]
     [InlineData("<Grid Tag=\"&#13;&#10;\" />", EndOfLine.Lf, "<Grid Tag=\"&#13;&#10;\" />")]
+    [InlineData("<Grid A\r\n=\r\n\"1\">\r\n    <Button />\r\n</Grid\r\n>", EndOfLine.Lf, "<Grid A=\"1\">\n    <Button />\n</Grid>")]
     [InlineData("<!--a\r\nb-->\n<Grid />", EndOfLine.Lf, "<!--a\nb-->\n<Grid />")]
     [InlineData("<?pi a\r\nb?>\n<Grid />", EndOfLine.Lf, "<?pi a\nb?>\n<Grid />")]
     [InlineData("<TextBlock xml:space=\"preserve\">a\nb\rc</TextBlock>", EndOfLine.CrLf, "<TextBlock xml:space=\"preserve\">a\r\nb\r\nc</TextBlock>")]
@@ -36,6 +37,21 @@ public sealed class LineEndingTests
     public void NewLineBreaksUseEndOfLine(EndOfLine endOfLine, string expected)
     {
         Assert.Equal(expected, Format("<Grid>\r<Button A=\"1\" B=\"2\" C=\"3\" /></Grid>", FormatterOptions.Default with { EndOfLine = endOfLine }));
+    }
+
+    [Theory]
+    [InlineData("<Grid>\r\n    <C D=\"1\" E=\"2\" F=\"3\" />\r\n    <C />\n</Grid>", null, "<Grid>\r\n    <C D=\"1\"\r\n       E=\"2\"\r\n       F=\"3\" />\r\n    <C />\n</Grid>")]
+    [InlineData("<Grid\r\n A=\"1\"\r\n B=\"2\"\r\n>\n    <C D=\"1\" E=\"2\" F=\"3\" G=\"4\" />\n</Grid>", null, "<Grid A=\"1\" B=\"2\">\n    <C D=\"1\"\r\n       E=\"2\"\r\n       F=\"3\"\r\n       G=\"4\" />\n</Grid>")]
+    [InlineData("<Grid\r\n A=\"1\"\r\n B=\"2\">\n    <C D=\"1\" E=\"2\" F=\"3\" />\n</Grid>", null, "<Grid A=\"1\" B=\"2\">\n    <C D=\"1\"\n       E=\"2\"\n       F=\"3\" />\n</Grid>")]
+    [InlineData("<Grid\r\n A=\"1\"\r\n B=\"2\"\r\n>\n    <C D=\"1\" E=\"2\" F=\"3\" />\n    <C />\n</Grid>", null, "<Grid A=\"1\" B=\"2\">\n    <C D=\"1\"\n       E=\"2\"\n       F=\"3\" />\n    <C />\n</Grid>")]
+    [InlineData("<Grid\n A=\"1\"\n B=\"2\">\r    <C D=\"1\" E=\"2\" F=\"3\" />\r</Grid>", null, "<Grid A=\"1\" B=\"2\">\r    <C D=\"1\"\r       E=\"2\"\r       F=\"3\" />\r</Grid>")]
+    [InlineData("<Grid\r\n A=\"1\"\r\n B=\"2\"><C />\n    <C />\n</Grid>", null, "<Grid A=\"1\" B=\"2\">\n    <C />\n    <C />\n</Grid>")]
+    [InlineData("<Grid>\r\n\r\n\r\n\r\n\r\n    <C D=\"1\" E=\"2\" F=\"3\" />\n    <C />\n    <C />\n    <C />\n    <C />\n</Grid>", null, "<Grid>\r\n\r\n    <C D=\"1\"\n       E=\"2\"\n       F=\"3\" />\n    <C />\n    <C />\n    <C />\n    <C />\n</Grid>")]
+    [InlineData("<Grid>\n    <C D=\"1\" E=\"2\" F=\"3\" />\n</Grid>\r\n\r\n\r\n", false, "<Grid>\n    <C D=\"1\"\n       E=\"2\"\n       F=\"3\" />\n</Grid>")]
+    [InlineData("<Grid\r\n A=\"1\"\r\n B=\"2\">\n</Grid>", true, "<Grid A=\"1\" B=\"2\">\n</Grid>\n")]
+    public void NewLineBreaksUseMostCommonLineBreak(string source, bool? insertFinalNewline, string expected)
+    {
+        Assert.Equal(expected, Format(source, FormatterOptions.Default with { InsertFinalNewline = insertFinalNewline }));
     }
 
     [Fact]

@@ -40,18 +40,26 @@ internal static class TagLayout
             elementLayout?.AddEdits(tokens, i, edits);
 
             ref readonly var token = ref tokens[i];
-            if ((token.Kind == XamlTokenKind.Comment) && (commentPadding is not null) && !token.IsProtected)
-            {
-                CommentLayout.AddEdits(source, in token, commentPadding, edits);
-                continue;
-            }
-
-            if ((token.Kind != XamlTokenKind.StartTag) || token.IsProtected)
+            if (token.IsProtected)
             {
                 continue;
             }
 
-            AddEdits(source, in token, GetCollapseEnd(source, tokens, i, options.CollapseEmptyElements), i == root ? options.RootElementWrap : RootElementWrap.Default, context, edits);
+            switch (token.Kind)
+            {
+                case XamlTokenKind.StartTag:
+                    AddEdits(source, in token, GetCollapseEnd(source, tokens, i, options.CollapseEmptyElements), i == root ? options.RootElementWrap : RootElementWrap.Default, context, edits);
+                    break;
+                case XamlTokenKind.EndTag:
+                    AddEndTagEdit(in token, edits);
+                    break;
+                case XamlTokenKind.Comment when options.IndentComments && CommentLayout.IsMultiLine(source, in token):
+                    CommentLayout.AddIndentEdits(source, in token, GetOutputLinePrefix(source, token.Range.Offset, edits, context), options, edits);
+                    break;
+                case XamlTokenKind.Comment when commentPadding is not null:
+                    CommentLayout.AddPaddingEdits(source, in token, commentPadding, edits);
+                    break;
+            }
         }
 
         return edits;
@@ -176,6 +184,7 @@ internal static class TagLayout
             else
             {
                 AddEdit(source, previousEnd, attribute.Range.Offset, separator, edits);
+                AddEqualsEdits(source, in attribute, edits);
                 if (value is not null)
                 {
                     edits.Add(new TextEdit(attribute.Value.Offset + 1, attribute.Value.Length - 2, value));
@@ -228,18 +237,24 @@ internal static class TagLayout
 
     private static ReadOnlySpan<char> GetAttributeText(string source, in XamlAttributeToken attribute, string? value, LayoutContext context)
     {
-        if (value is null)
+        if ((value is null) && !HasSpaceAroundEquals(attribute))
         {
             return source.AsSpan(attribute.Range.Offset, attribute.Range.Length);
         }
 
-        var head = source.AsSpan(attribute.Name.Offset, attribute.Value.Offset + 1 - attribute.Name.Offset);
-        var buffer = context.GetAttributeBuffer(head.Length + value.Length + 1);
-        head.CopyTo(buffer);
-        value.CopyTo(buffer[head.Length..]);
+        var name = source.AsSpan(attribute.Name.Offset, attribute.Name.Length);
+        var content = value is null ? source.AsSpan(attribute.Value.Offset + 1, attribute.Value.Length - 2) : value.AsSpan();
+        var buffer = context.GetAttributeBuffer(name.Length + content.Length + 3);
+        name.CopyTo(buffer);
+        buffer[name.Length] = '=';
+        buffer[name.Length + 1] = source[attribute.Value.Offset];
+        content.CopyTo(buffer[(name.Length + 2)..]);
         buffer[^1] = source[attribute.Value.End - 1];
         return buffer;
     }
+
+    private static bool HasSpaceAroundEquals(in XamlAttributeToken attribute) =>
+        attribute.Value.Offset != attribute.Name.End + 1;
 
     private static AttributeRank[] GetRanks(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeGroupMatcher groups, LayoutContext context)
     {
@@ -394,7 +409,7 @@ internal static class TagLayout
                ((options.MaxLineLength is { } maxLength) && (Measure(column + 1, text, options.TabWidth, true) > maxLength));
     }
 
-    private static int Measure(int column, ReadOnlySpan<char> text, int tabWidth, bool firstLineOnly)
+    internal static int Measure(int column, ReadOnlySpan<char> text, int tabWidth, bool firstLineOnly)
     {
         foreach (var c in text)
         {
@@ -478,6 +493,30 @@ internal static class TagLayout
         }
 
         return buffer.AsSpan(0, length);
+    }
+
+    private static void AddEndTagEdit(in XamlToken token, List<TextEdit> edits)
+    {
+        var start = token.Name.End;
+        var end = token.Range.End - 1;
+        if ((start == end) || ((edits.Count > 0) && (edits[^1].Offset + edits[^1].Length > token.Range.Offset)))
+        {
+            return;
+        }
+
+        edits.Add(new TextEdit(start, end - start, string.Empty));
+    }
+
+    private static void AddEqualsEdits(string source, in XamlAttributeToken attribute, List<TextEdit> edits)
+    {
+        if (!HasSpaceAroundEquals(attribute))
+        {
+            return;
+        }
+
+        var index = source.IndexOf('=', attribute.Name.End);
+        AddEdit(source, attribute.Name.End, index, string.Empty, edits);
+        AddEdit(source, index + 1, attribute.Value.Offset, string.Empty, edits);
     }
 
     private static void AddEdit(string source, int start, int end, string replacement, List<TextEdit> edits)

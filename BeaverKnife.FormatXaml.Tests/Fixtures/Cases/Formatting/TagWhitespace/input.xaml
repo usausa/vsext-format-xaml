@@ -1,0 +1,18 @@
+<ContentPage xmlns = "http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x ="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class= "Sample.TagWhitespacePage"  >
+    <Grid RowDefinitions = "Auto,*" ColumnDefinitions	=	"*,*" >
+        <Label Text = 'A' />
+        <Label Text
+                   = "B"
+               Grid.Row =
+                   "1"></Label >
+        <Label Text = "{Binding  Name}" Grid.Column = "1" >C</Label  >
+        <Label Text = "a = b" FontSize = "12" Margin = "4"/>
+        <Label xml:space = "preserve" Text = "D"> </Label  >
+        <ContentView >
+            <Label Text="E" />
+        </ContentView
+        >
+    </Grid >
+</ContentPage	>

@@ -30,6 +30,7 @@ public sealed class EmptyElementTests
     [Theory]
     [InlineData("<Grid> </Grid>", "<Grid />")]
     [InlineData("<Grid>\n\n</Grid>", "<Grid />")]
+    [InlineData("<Grid>\n</Grid\n>", "<Grid />")]
     [InlineData("<A>\n  <B A=\"1\">\n  </B>\n</A>", "<A>\n    <B A=\"1\" />\n</A>")]
     [InlineData("<Grid>&#32;</Grid>", "<Grid>&#32;</Grid>")]
     [InlineData("<Grid> <!-- c --> </Grid>", "<Grid>\n    <!-- c -->\n</Grid>")]
@@ -43,6 +44,7 @@ public sealed class EmptyElementTests
     [InlineData("<Grid></Grid>", "<Grid></Grid>")]
     [InlineData("<Grid> </Grid>", "<Grid> </Grid>")]
     [InlineData("<Grid A=\"1\" ></Grid>", "<Grid A=\"1\"></Grid>")]
+    [InlineData("<Grid></Grid  >", "<Grid></Grid>")]
     public void CollapseCanBeDisabled(string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default with { CollapseEmptyElements = CollapseEmptyElements.None }));

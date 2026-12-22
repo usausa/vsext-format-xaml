@@ -30,6 +30,8 @@ public sealed record FormatterOptions
 
     public int? MaxBlankLines { get; init; } = 1;
 
+    public TrimBlankLines TrimBlankLines { get; init; }
+
     public WrapMode WrapMode { get; init; } = WrapMode.Attributes;
 
     public int MaxAttributesOnOneLine { get; init; } = 2;
@@ -79,6 +81,8 @@ public sealed record FormatterOptions
     public IReadOnlyList<string> ThicknessAttributes { get; init; } = [];
 
     public int? CommentPadding { get; init; }
+
+    public bool IndentComments { get; init; } = true;
 
     public EndOfLine? EndOfLine { get; init; }
 

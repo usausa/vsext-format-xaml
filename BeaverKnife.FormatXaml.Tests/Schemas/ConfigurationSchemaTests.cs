@@ -23,10 +23,14 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "firstLineAttributes": [] }""")]
     [InlineData("""{ "indentElements": false, "breakElements": false, "inlineElements": [ "TextBlock", "local:Label" ], "maxBlankLines": 0 }""")]
     [InlineData("""{ "inlineElements": [], "maxBlankLines": null }""")]
+    [InlineData("""{ "trimBlankLines": "none" }""")]
+    [InlineData("""{ "trimBlankLines": "nested" }""")]
+    [InlineData("""{ "trimBlankLines": "all" }""")]
     [InlineData("""{ "collapseEmptyElements": "none" }""")]
     [InlineData("""{ "collapseEmptyElements": "whitespace" }""")]
     [InlineData("""{ "commentPadding": 0 }""")]
     [InlineData("""{ "commentPadding": null }""")]
+    [InlineData("""{ "indentComments": true }""")]
     [InlineData("""{ "rootElementWrap": "always" }""")]
     [InlineData("""{ "rootElementWrap": "never" }""")]
     [InlineData("""{ "endOfLine": "lf", "encoding": "utf-8", "insertFinalNewline": true }""")]
@@ -91,10 +95,13 @@ public sealed class ConfigurationSchemaTests
     [InlineData("""{ "inlineElements": "Run" }""")]
     [InlineData("""{ "maxBlankLines": -1 }""")]
     [InlineData("""{ "maxBlankLines": 1.5 }""")]
+    [InlineData("""{ "trimBlankLines": "All" }""")]
+    [InlineData("""{ "trimBlankLines": false }""")]
     [InlineData("""{ "collapseEmptyElements": "all" }""")]
     [InlineData("""{ "collapseEmptyElements": false }""")]
     [InlineData("""{ "commentPadding": -1 }""")]
     [InlineData("""{ "commentPadding": "1" }""")]
+    [InlineData("""{ "indentComments": "true" }""")]
     [InlineData("""{ "rootElementWrap": "Always" }""")]
     [InlineData("""{ "rootElementWrap": null }""")]
     [InlineData("""{ "endOfLine": "cr" }""")]
@@ -135,6 +142,28 @@ public sealed class ConfigurationSchemaTests
         using var configShow = JsonDocument.Parse(SchemaValidator.Read(SchemaValidator.ConfigShow));
         var values = configShow.RootElement.GetProperty("$defs").GetProperty("value").GetProperty("properties").GetProperty("key").GetProperty("enum").EnumerateArray().Select(static x => x.GetString());
         Assert.Equal(keys, values);
+    }
+
+    [Fact]
+    public void DefaultsFollowOptions()
+    {
+        using var temp = new TempDirectory();
+        using var configuration = JsonDocument.Parse(SchemaValidator.Read(SchemaValidator.Configuration));
+        var properties = configuration.RootElement.GetProperty("properties");
+
+        var values = OptionsResolver.Resolve(temp.Combine("MainPage.xaml")).Values.Where(static x => x.Key != ConfigurationKeys.TabWidth);
+        Assert.All(values, x => Assert.Equal(GetDefault(properties.GetProperty(x.Key)), x.Items ?? [x.Value]));
+    }
+
+    private static IEnumerable<string?> GetDefault(JsonElement property)
+    {
+        var value = property.GetProperty("default");
+        return value.ValueKind switch
+        {
+            JsonValueKind.Array => value.EnumerateArray().Select(static x => x.GetString()),
+            JsonValueKind.String => [value.GetString()],
+            _ => [value.GetRawText()]
+        };
     }
 
     private static IReadOnlyList<Diagnostic> Resolve(string json)

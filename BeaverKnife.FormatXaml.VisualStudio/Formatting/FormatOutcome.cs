@@ -6,6 +6,8 @@ public sealed record FormatOutcome(FormatOutcomeKind Kind, int EditCount, string
 {
     public static FormatOutcome Unchanged { get; } = new(FormatOutcomeKind.Unchanged, 0, null, []);
 
+    public bool LeftUnsaved { get; init; }
+
     public static FormatOutcome Formatted(int editCount) => new(FormatOutcomeKind.Formatted, editCount, null, []);
 
     public static FormatOutcome Skipped(string message) => new(FormatOutcomeKind.Skipped, 0, message, []);

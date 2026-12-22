@@ -17,6 +17,10 @@ internal sealed class ElementLayout
 
     private readonly string indentUnit;
 
+    private readonly int maxLineBreaks;
+
+    private readonly int trimDepth;
+
     private readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>>? inlineElements;
 
     private readonly bool[]? hasText;
@@ -36,12 +40,19 @@ internal sealed class ElementLayout
         this.lineBreak = lineBreak;
         this.indentUnit = indentUnit;
         this.hasText = hasText;
+        maxLineBreaks = options.MaxBlankLines is { } maxBlankLines and < Int32.MaxValue ? maxBlankLines + 1 : Int32.MaxValue;
+        trimDepth = options.TrimBlankLines switch
+        {
+            TrimBlankLines.All => 1,
+            TrimBlankLines.Nested => 2,
+            _ => Int32.MaxValue
+        };
         inlineElements = options.BreakElements && (options.InlineElements.Count > 0) ? new HashSet<string>(options.InlineElements, StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>() : null;
     }
 
     public static ElementLayout? Create(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, string indentUnit, CancellationToken cancellationToken)
     {
-        if (!options.IndentElements && !options.BreakElements && options.MaxBlankLines is null)
+        if (!options.IndentElements && !options.BreakElements && (options.MaxBlankLines is null) && (options.TrimBlankLines == TrimBlankLines.None))
         {
             return null;
         }
@@ -128,7 +139,7 @@ internal sealed class ElementLayout
         }
 
         Element? parent = elements.Count > 0 ? elements.Peek() : null;
-        if ((parent is { } protectedParent) && tokens[protectedParent.Index].IsProtected)
+        if (token.IsExcluded || ((parent is { } preservedParent) && tokens[preservedParent.Index].IsPreserved))
         {
             return;
         }
@@ -150,7 +161,7 @@ internal sealed class ElementLayout
         }
         else if (whitespace.ContainsAny('\r', '\n'))
         {
-            if (!Normalize(whitespace, depth))
+            if (!Normalize(whitespace, depth, IsTrimmed(in tokens[previous], in token) ? 1 : maxLineBreaks))
             {
                 return;
             }
@@ -171,9 +182,12 @@ internal sealed class ElementLayout
         }
     }
 
-    private bool Normalize(ReadOnlySpan<char> whitespace, int depth)
+    private bool IsTrimmed(in XamlToken previous, in XamlToken token) =>
+        (elements.Count >= trimDepth) &&
+        ((token.Kind == XamlTokenKind.EndTag) || ((previous.Kind == XamlTokenKind.StartTag) && !previous.IsEmptyElement));
+
+    private bool Normalize(ReadOnlySpan<char> whitespace, int depth, int limit)
     {
-        var maxLineBreaks = options.MaxBlankLines is { } maxBlankLines ? maxBlankLines + 1 : Int32.MaxValue;
         var lineBreaks = 0;
         var lastEnd = 0;
         for (var i = 0; i < whitespace.Length; i++)
@@ -185,7 +199,7 @@ internal sealed class ElementLayout
             }
 
             var length = (c == '\r') && (i + 1 < whitespace.Length) && (whitespace[i + 1] == '\n') ? 2 : 1;
-            if (lineBreaks < maxLineBreaks)
+            if (lineBreaks < limit)
             {
                 if (options.EndOfLine is null)
                 {
@@ -202,7 +216,7 @@ internal sealed class ElementLayout
             lastEnd = i + 1;
         }
 
-        if (!options.IndentElements && (lineBreaks <= maxLineBreaks))
+        if (!options.IndentElements && (lineBreaks <= limit))
         {
             return false;
         }

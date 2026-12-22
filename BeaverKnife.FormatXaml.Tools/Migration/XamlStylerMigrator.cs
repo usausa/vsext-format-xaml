@@ -159,10 +159,11 @@ internal static class XamlStylerMigrator
             ElementLayout,
             "always",
             MigrationStatus.Approximate,
-            "XAML Styler also changes the whitespace in text and comments.",
+            "XAML Styler also changes the whitespace in text and aligns the lines of multi-line comments.",
             (ConfigurationKeys.IndentElements, true),
             (ConfigurationKeys.BreakElements, true),
-            (ConfigurationKeys.MaxBlankLines, null));
+            (ConfigurationKeys.MaxBlankLines, null),
+            (ConfigurationKeys.IndentComments, true));
         context.Items.AddRange(unknown);
 
         if (diagnostics.Count > 0)
@@ -358,7 +359,7 @@ internal static class XamlStylerMigrator
         AddUnsupportedUnlessFirst(context, ReorderSetters, ChildrenNotReordered);
         ConvertMarkupExtensions(context);
         ConvertThickness(context);
-        context.Add(CommentPadding, MigrationStatus.Approximate, "Multi-line comments and #region comments are not changed.", (ConfigurationKeys.CommentPadding, Math.Max(0, (int)context[CommentPadding].Value!)));
+        context.Add(CommentPadding, MigrationStatus.Approximate, "The padding of multi-line comments and #region comments is not changed.", (ConfigurationKeys.CommentPadding, Math.Max(0, (int)context[CommentPadding].Value!)));
         context.Add(FormatOnSave, MigrationStatus.Ignored, "Set 'Format on save' in the Visual Studio extension.");
         context.Add(SaveAndCloseOnFormat, MigrationStatus.Ignored, "Not used by this tool.");
         AddUnsupportedIf(context, IgnoreDesignTimeReferencePrefix, "Prefixes are not ignored when matching attribute groups.");

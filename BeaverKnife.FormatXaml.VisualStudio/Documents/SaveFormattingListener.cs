@@ -150,7 +150,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             cancellation.CancelAfter(timeout);
-            return await formatter.FormatAsync(moniker, null, work.Trace, cancellation.Token).ConfigureAwait(false);
+            return await formatter.FormatAsync(moniker, null, false, work.Trace, cancellation.Token).ConfigureAwait(false);
         }
         finally
         {

@@ -2,11 +2,10 @@ namespace BeaverKnife.FormatXaml.Tools.Files;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Core.Files;
 
 internal sealed class TargetDiscovery
 {
-    private static readonly string[] Extensions = [".xaml", ".axaml"];
-
     private static readonly string[] ExcludedDirectories = [".git", "bin", "obj"];
 
     private readonly string currentDirectory;
@@ -91,7 +90,7 @@ internal sealed class TargetDiscovery
                             pending.Push(entry.FullName);
                         }
                     }
-                    else if (Extensions.Any(x => entry.Name.EndsWith(x, StringComparison.OrdinalIgnoreCase)) && !IsExcluded(entry.FullName))
+                    else if (TargetFiles.IsTarget(entry.Name) && !IsExcluded(entry.FullName))
                     {
                         files.Add(entry.FullName);
                     }

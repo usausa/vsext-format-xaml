@@ -11,8 +11,9 @@ Results of formatting the following input with each `.format-xaml.json` setting.
 </StackPanel>
 ```
 
-A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>`.  
-Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed, except by `formatMarkupExtensions`, `wrapMarkupExtensions`, `thicknessAttributes`, `commentPadding` and `endOfLine`.
+A single space is put before `/>` (unless `spaceBeforeClosingSlash` is `false`), and no space before `>` or around `=`. Multi-line comments move as a block (unless `indentComments` is `false`).  
+Attribute values, line breaks in attribute values, text, comments and `xml:space="preserve"` elements are not changed, except by `formatMarkupExtensions`, `wrapMarkupExtensions`, `thicknessAttributes`, `commentPadding`, `indentComments` and `endOfLine`.  
+The part between `<!-- @formatter:off -->` and `<!-- @formatter:on -->` is not formatted.
 
 ## Default
 
@@ -21,6 +22,7 @@ Attribute values, line breaks in attribute values, text, comments and `xml:space
   "indentElements": true,
   "breakElements": true,
   "maxBlankLines": 1,
+  "trimBlankLines": "none",
   "wrapMode": "attributes",
   "maxAttributesOnOneLine": 2,
   "maxAttributesPerLine": null,
@@ -29,7 +31,8 @@ Attribute values, line breaks in attribute values, text, comments and `xml:space
   "attributeIndent": "align",
   "separateAttributeGroups": true,
   "separateCatchAllAttributes": true,
-  "collapseEmptyElements": "empty"
+  "collapseEmptyElements": "empty",
+  "indentComments": true
 }
 ```
 
@@ -75,7 +78,7 @@ One indent level follows `indentStyle` and `indentSize`. `"indentSize": 2` with 
 <?xml version="1.0" encoding="utf-8"?>
 ```
 
-`null` keeps the encoding. The Visual Studio extension does not change the encoding.
+`null` keeps the encoding. The Visual Studio extension does not change the encoding of open documents.
 
 ## insertFinalNewline
 
@@ -116,6 +119,48 @@ Elements are not broken into lines in these elements and their descendants, beca
 ## maxBlankLines
 
 `1` reduces consecutive blank lines between tags to 1. `0` removes them, and `null` keeps them. Blank lines in text are not changed.
+
+## trimBlankLines
+
+`"nested"` removes blank lines after start tags and before end tags, except next to the tags of the root element. Other blank lines follow `maxBlankLines`.
+
+```xml
+<Grid>
+
+    <StackPanel>
+
+        <Button Content="Save" />
+
+        <Button Content="Close" />
+
+    </StackPanel>
+
+</Grid>
+```
+
+```xml
+<Grid>
+
+    <StackPanel>
+        <Button Content="Save" />
+
+        <Button Content="Close" />
+    </StackPanel>
+
+</Grid>
+```
+
+`"all"` also removes them next to the tags of the root element.
+
+```xml
+<Grid>
+    <StackPanel>
+        <Button Content="Save" />
+
+        <Button Content="Close" />
+    </StackPanel>
+</Grid>
+```
 
 ## wrapMode
 
@@ -463,3 +508,25 @@ Nested markup extensions are broken by the same rules when the parent is broken.
 ```
 
 Multi-line comments, comments that contain both `<` and `>`, and `#region` or `#endregion` comments are not changed. With `0`, comments that end with `-` are not changed.
+
+## indentComments
+
+`true` moves the other lines of multi-line comments by the same width as `<!--`. `false` moves only `<!--`.
+
+```xml
+<StackPanel>
+  <!--<Button Content="Old"
+              Margin="4" />-->
+  <Button Content="Save" />
+</StackPanel>
+```
+
+```xml
+<StackPanel>
+    <!--<Button Content="Old"
+                Margin="4" />-->
+    <Button Content="Save" />
+</StackPanel>
+```
+
+The other lines are not changed when `<!--` does not move, or when one of them has too little indentation to move left.

@@ -20,7 +20,7 @@ public sealed class ElementLayoutTests
     [InlineData("<A>\n<B /> <C />\n</A>", "<A>\n    <B /> <C />\n</A>")]
     [InlineData("  \n<A />", "<A />")]
     [InlineData("<A />\n\n  \n", "<A />\n\n  \n")]
-    [InlineData("<A>\n<!--\n  c\n-->\n<?pi x?>\n<![CDATA[\n  d]]>\n</A>", "<A>\n    <!--\n  c\n-->\n    <?pi x?>\n    <![CDATA[\n  d]]>\n</A>")]
+    [InlineData("<A>\n<!--\n  c\n-->\n<?pi x?>\n<![CDATA[\n  d]]>\n</A>", "<A>\n    <!--\n      c\n    -->\n    <?pi x?>\n    <![CDATA[\n  d]]>\n</A>")]
     [InlineData("<A>\n<Label>\n  Hello\n</Label>\n</A>", "<A>\n    <Label>\n  Hello\n</Label>\n</A>")]
     [InlineData("<A>\n<B xml:space=\"preserve\">\n<C />\n</B>\n</A>", "<A>\n    <B xml:space=\"preserve\">\n<C />\n</B>\n</A>")]
     [InlineData("<A>\n<TextBlock>\n<Run />\n</TextBlock>\n</A>", "<A>\n    <TextBlock>\n        <Run />\n    </TextBlock>\n</A>")]
@@ -106,6 +106,7 @@ public sealed class ElementLayoutTests
     [InlineData(0, "<A>\n\n<B />\n</A>", "<A>\n    <B />\n</A>")]
     [InlineData(1, "<A>\n\n\n\n<B />\n\n</A>", "<A>\n\n    <B />\n\n</A>")]
     [InlineData(2, "<A>\n\n\n\n<B />\n</A>", "<A>\n\n\n    <B />\n</A>")]
+    [InlineData(Int32.MaxValue, "<A>\n\n\n<B />\n</A>", "<A>\n\n\n    <B />\n</A>")]
     public void BlankLinesAreLimited(int? maxBlankLines, string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default with { MaxBlankLines = maxBlankLines }));
@@ -119,6 +120,47 @@ public sealed class ElementLayoutTests
     public void BlankLinesWithoutIndent(string source, string expected)
     {
         Assert.Equal(expected, Format(source, BlankLinesOnly));
+    }
+
+    [Theory]
+    [InlineData(TrimBlankLines.None, "<A>\n\n    <B>\n\n        <C />\n\n        <C />\n\n    </B>\n\n</A>")]
+    [InlineData(TrimBlankLines.Nested, "<A>\n\n    <B>\n        <C />\n\n        <C />\n    </B>\n\n</A>")]
+    [InlineData(TrimBlankLines.All, "<A>\n    <B>\n        <C />\n\n        <C />\n    </B>\n</A>")]
+    public void BlankLinesAreTrimmed(TrimBlankLines trimBlankLines, string expected)
+    {
+        const string source = "<A>\n\n\n<B>\n\n\n<C />\n\n\n<C />\n\n\n</B>\n\n\n</A>";
+
+        Assert.Equal(expected, Format(source, FormatterOptions.Default with { TrimBlankLines = trimBlankLines }));
+    }
+
+    [Theory]
+    [InlineData("<A>\n\n<!-- c -->\n\n<B />\n\n<!-- d -->\n\n</A>", "<A>\n    <!-- c -->\n\n    <B />\n\n    <!-- d -->\n</A>")]
+    [InlineData("<A>\n\n<?pi x?>\n\n</A>", "<A>\n    <?pi x?>\n</A>")]
+    [InlineData("<A>\n\n<![CDATA[x]]>\n\n</A>", "<A>\n    <![CDATA[x]]>\n</A>")]
+    [InlineData("<A>\n\n<B><C /></B>\n\n</A>", "<A>\n    <B>\n        <C />\n    </B>\n</A>")]
+    [InlineData("<A>\n\n<B></B>\n\n</A>", "<A>\n    <B />\n</A>")]
+    [InlineData("<A>\n\n</A>", "<A>\n\n</A>")]
+    [InlineData("<A>\n\n<B>\n\n</B>\n\n</A>", "<A>\n    <B>\n\n</B>\n</A>")]
+    [InlineData("<A>\n\ntext\n\n</A>", "<A>\n\ntext\n\n</A>")]
+    [InlineData("<A>\n\n<B />\n\ntext\n\n</A>", "<A>\n    <B />\n\ntext\n\n</A>")]
+    [InlineData("<A> <!-- c -->\n\n<B />\n</A>", "<A>\n    <!-- c -->\n\n    <B />\n</A>")]
+    [InlineData("<A>\n\n<TextBlock>\n\n<Run />\n\n<Run />\n\n</TextBlock>\n\n</A>", "<A>\n    <TextBlock>\n        <Run />\n\n        <Run />\n    </TextBlock>\n</A>")]
+    [InlineData("<A xml:space=\"preserve\">\n\n<B />\n\n</A>", "<A xml:space=\"preserve\">\n\n<B />\n\n</A>")]
+    [InlineData("<A>\n\n<B xml:space=\"preserve\">\n\n<C />\n\n</B>\n\n</A>", "<A>\n    <B xml:space=\"preserve\">\n\n<C />\n\n</B>\n</A>")]
+    [InlineData("<?xml version=\"1.0\"?>\n\n<!-- c -->\n\n<A />\n\n", "<?xml version=\"1.0\"?>\n\n<!-- c -->\n\n<A />\n\n")]
+    [InlineData("<A>\r\n\r\n<B />\r\n\r\n</A>", "<A>\r\n    <B />\r\n</A>")]
+    public void BlankLinesNextToTagsAreTrimmed(string source, string expected)
+    {
+        Assert.Equal(expected, Format(source, FormatterOptions.Default with { MaxBlankLines = null, TrimBlankLines = TrimBlankLines.All }));
+    }
+
+    [Theory]
+    [InlineData("<A>  \n \n   <B />\n\t\n </A>", "<A>\n   <B />\n </A>")]
+    [InlineData("<A>  \n   <B />  \n </A>", "<A>  \n   <B />  \n </A>")]
+    [InlineData("<A><B />\n\n\n      <C /></A>", "<A><B />\n\n\n      <C /></A>")]
+    public void BlankLinesAreTrimmedWithoutLayout(string source, string expected)
+    {
+        Assert.Equal(expected, Format(source, BlankLinesOnly with { MaxBlankLines = null, TrimBlankLines = TrimBlankLines.All }));
     }
 
     [Fact]

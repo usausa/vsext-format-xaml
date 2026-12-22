@@ -26,6 +26,8 @@ public static class ConfigurationKeys
 
     public const string MaxBlankLines = "maxBlankLines";
 
+    public const string TrimBlankLines = "trimBlankLines";
+
     public const string WrapMode = "wrapMode";
 
     public const string MaxAttributesOnOneLine = "maxAttributesOnOneLine";
@@ -76,6 +78,8 @@ public static class ConfigurationKeys
 
     public const string CommentPadding = "commentPadding";
 
+    public const string IndentComments = "indentComments";
+
     public const string Exclude = "exclude";
 
     public static IReadOnlyList<string> All { get; } =
@@ -90,6 +94,7 @@ public static class ConfigurationKeys
         BreakElements,
         InlineElements,
         MaxBlankLines,
+        TrimBlankLines,
         WrapMode,
         MaxAttributesOnOneLine,
         MaxAttributesPerLine,
@@ -114,6 +119,7 @@ public static class ConfigurationKeys
         WrapMarkupExtensions,
         NoWrapMarkupExtensions,
         ThicknessAttributes,
-        CommentPadding
+        CommentPadding,
+        IndentComments
     ];
 }

@@ -40,6 +40,7 @@
       "description": "Element names whose content is not broken into lines."
     },
     "maxBlankLines": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": 1, "description": "Maximum number of consecutive blank lines between tags. null keeps all blank lines." },
+    "trimBlankLines": { "enum": [ "none", "nested", "all" ], "default": "none", "description": "Blank lines after start tags and before end tags. nested removes them except next to the tags of the root element, and all removes all of them." },
     "wrapMode": { "enum": [ "none", "attributes" ], "default": "attributes" },
     "maxAttributesOnOneLine": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 2 },
     "maxAttributesPerLine": { "type": [ "integer", "null" ], "minimum": 1, "maximum": 2147483647, "default": null, "description": "Maximum number of attributes per line in wrapped elements. null for unlimited." },
@@ -95,6 +96,7 @@
       "description": "Attribute name patterns with '*' and '?' whose comma-separated numbers are written without spaces around commas. Setter Value is matched by its Property."
     },
     "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
+    "indentComments": { "type": "boolean", "default": true, "description": "Move the second and following lines of multi-line comments by the same width as <!--." },
     "exclude": {
       "type": "array",
       "items": { "type": "string", "minLength": 1, "pattern": "\\S" },

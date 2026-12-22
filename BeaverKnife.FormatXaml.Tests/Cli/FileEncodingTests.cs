@@ -4,8 +4,8 @@ using System.Text;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
+using BeaverKnife.FormatXaml.Core.Files;
 using BeaverKnife.FormatXaml.Core.Options;
-using BeaverKnife.FormatXaml.Tools.Files;
 
 public sealed class FileEncodingTests
 {
