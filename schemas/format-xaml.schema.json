@@ -10,6 +10,10 @@
       "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] }
     },
     {
+      "if": { "properties": { "sortSetters": { "const": true } }, "required": [ "sortSetters" ] },
+      "then": { "properties": { "attributeGroups": { "minItems": 1 } }, "required": [ "attributeGroups" ] }
+    },
+    {
       "if": { "properties": { "wrapLongElements": { "const": true } }, "required": [ "wrapLongElements" ] },
       "then": { "properties": { "maxLineLength": { "type": "integer" } }, "required": [ "maxLineLength" ] }
     },
@@ -25,8 +29,8 @@
   "properties": {
     "$schema": { "type": "string" },
     "indentStyle": { "enum": [ "space", "tab" ], "default": "space" },
-    "indentSize": { "type": "integer", "minimum": 1, "default": 4 },
-    "tabWidth": { "type": "integer", "minimum": 1, "description": "Defaults to indentSize when indentSize is set, otherwise 4." },
+    "indentSize": { "type": "integer", "minimum": 1, "maximum": 100, "default": 4 },
+    "tabWidth": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Defaults to indentSize when indentSize is set, otherwise 4." },
     "endOfLine": { "enum": [ "lf", "crlf", null ], "default": null, "description": "Line break of the whole file, including attribute values, comments, CDATA and xml:space=\"preserve\" elements. null keeps line breaks." },
     "encoding": { "enum": [ "utf-8", "utf-8-bom", "utf-16le", "utf-16be", null ], "default": null, "description": "Encoding of files written by the .NET tool. The encoding in the XML declaration is updated. null keeps the encoding. Visual Studio keeps the encoding of the document." },
     "insertFinalNewline": { "type": [ "boolean", "null" ], "default": null, "description": "true ends the file with one line break, false removes whitespace at the end of the file. null keeps the end of the file." },
@@ -78,7 +82,10 @@
     },
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
-    "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags." },
+    "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags. String elements are not changed." },
+    "sortGridChildren": { "type": "boolean", "default": false, "description": "Sort the child elements of Grid by Grid.Row, then Grid.Column. Overlapping elements, and elements that share a row or column with a spanning element, keep their order." },
+    "sortSetters": { "type": "boolean", "default": false, "description": "Sort Setter elements by Property in the order of attributeGroups and firstLineAttributes. Setters matched by the same pattern keep the written order. Setters whose values are written as elements are put last. Requires attributeGroups." },
+    "visualStatesBeforeContent": { "type": "boolean", "default": false, "description": "Put VisualStateManager.VisualStateGroups after the other property elements and before the content." },
     "formatMarkupExtensions": { "type": "boolean", "default": false, "description": "Normalize spaces in markup extension values, e.g. {Binding Name, Mode=OneWay}." },
     "wrapMarkupExtensions": { "enum": [ "none", "long", "always" ], "default": "none", "description": "Break markup extension values with two or more arguments after each comma in wrapped elements, when the line exceeds maxLineLength (long) or always. Requires formatMarkupExtensions." },
     "noWrapMarkupExtensions": {
@@ -95,7 +102,7 @@
       "default": [],
       "description": "Attribute name patterns with '*' and '?' whose comma-separated numbers are written without spaces around commas. Setter Value is matched by its Property."
     },
-    "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
+    "commentPadding": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 100, "default": null, "description": "Number of spaces after <!-- and before --> in single-line comments. null keeps comments." },
     "indentComments": { "type": "boolean", "default": true, "description": "Move the second and following lines of multi-line comments by the same width as <!--." },
     "exclude": {
       "type": "array",

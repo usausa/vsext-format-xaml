@@ -2,6 +2,8 @@ namespace BeaverKnife.FormatXaml.Core.Options;
 
 public sealed record FormatterOptions
 {
+    public const int MaxSpaceCount = 100;
+
     public static IReadOnlyList<string> DefaultInlineElements { get; } =
     [
         "TextBlock",
@@ -71,6 +73,12 @@ public sealed record FormatterOptions
     public bool SpaceBeforeClosingSlash { get; init; } = true;
 
     public CollapseEmptyElements CollapseEmptyElements { get; init; } = CollapseEmptyElements.Empty;
+
+    public bool SortGridChildren { get; init; }
+
+    public bool SortSetters { get; init; }
+
+    public bool VisualStatesBeforeContent { get; init; }
 
     public bool FormatMarkupExtensions { get; init; }
 

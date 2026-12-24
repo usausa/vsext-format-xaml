@@ -126,6 +126,18 @@ public sealed class AttributeValueTests
             Format("<Label TextColor=\"{AppThemeBinding Light=Red, Dark=Blue}\" A=\"1\" B=\"2\" />", WrapOptions));
     }
 
+    [Theory]
+    [InlineData("<Label Text=\"{Binding Name, Mode=OneWay}\" />", "<Label Text=\"{Binding Name,\n                      Mode=OneWay}\"\n/>")]
+    [InlineData("<Label Text=\"{Binding Name, Mode=OneWay}\"></Label>", "<Label Text=\"{Binding Name,\n                      Mode=OneWay}\"\n/>")]
+    [InlineData("<Label Text=\"{Binding Name, Mode=OneWay}\"><A /></Label>", "<Label Text=\"{Binding Name,\n                      Mode=OneWay}\"\n>\n    <A />\n</Label>")]
+    [InlineData("<Label Text=\"{Binding Name}\" />", "<Label Text=\"{Binding Name}\" />")]
+    public void ClosingBracketFollowsWrappedMarkupExtension(string source, string expected)
+    {
+        var options = WrapOptions with { MaxAttributesOnOneLine = 0, NoWrapMarkupExtensions = [], ClosingBracketOnNewLine = true };
+
+        Assert.Equal(expected, Format(source, options));
+    }
+
     [Fact]
     public void WrappedMarkupExtensionsKeepTabs()
     {

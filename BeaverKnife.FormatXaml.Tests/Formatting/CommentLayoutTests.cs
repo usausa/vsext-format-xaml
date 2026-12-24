@@ -90,6 +90,7 @@ public sealed class CommentLayoutTests
     public void NegativePaddingThrows()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format(Root, FormatterOptions.Default with { CommentPadding = -1 }, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format(Root, FormatterOptions.Default with { CommentPadding = 101 }, TestContext.Current.CancellationToken));
     }
 
     [Theory]

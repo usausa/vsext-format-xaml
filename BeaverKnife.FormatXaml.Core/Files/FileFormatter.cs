@@ -15,7 +15,12 @@ public static class FileFormatter
             return result;
         }
 
-        return SafeFileWriter.Write(path, source.Bytes, content) is { } diagnostic ? CreateError(source, [diagnostic]) : result;
+        return SafeFileWriter.Write(path, source.Bytes, content) switch
+        {
+            null => result,
+            { Severity: DiagnosticSeverity.Error } error => CreateError(source, [error]),
+            var warning => result with { Diagnostics = [warning] }
+        };
     }
 
     public static FileFormatResult Format(string path, ResolvedConfiguration configuration, bool createContent, CancellationToken cancellationToken)
@@ -54,7 +59,9 @@ public static class FileFormatter
 
         var encoding = options.Encoding ?? document.Encoding;
         var converted = encoding != document.Encoding;
-        var edits = converted ? AddDeclarationEdit(document, encoding, result.Edits) : result.Edits;
+        var edits = converted && (document.CreateDeclarationEdit(encoding) is { } declaration)
+            ? CreateEdits(document.Text, declaration, options, cancellationToken)
+            : result.Edits;
         if (edits is null)
         {
             return CreateError(document, DiagnosticCodes.InternalError, "Generated edits are invalid.");
@@ -91,17 +98,20 @@ public static class FileFormatter
         };
     }
 
-    private static List<TextEdit>? AddDeclarationEdit(SourceDocument document, FileEncoding encoding, IEnumerable<TextEdit> edits)
+    private static List<TextEdit>? CreateEdits(string source, TextEdit declaration, FormatterOptions options, CancellationToken cancellationToken)
     {
-        var list = edits.ToList();
-        if (document.CreateDeclarationEdit(encoding) is not { } declaration)
+        var result = XamlFormatter.Format(TextEdits.Apply(source, [declaration]), options, cancellationToken);
+        if (result.Status != FormatStatus.Success)
         {
-            return list;
+            return null;
         }
 
-        var index = list.FindIndex(x => x.Offset >= declaration.Offset);
-        list.Insert(index < 0 ? list.Count : index, declaration);
-        return TextEdits.IsValid(document.Text, list) ? list : null;
+        var shift = declaration.Length - declaration.Replacement.Length;
+        var edits = new List<TextEdit>(result.Edits.Count + 1);
+        edits.AddRange(result.Edits.TakeWhile(x => x.Offset < declaration.Offset));
+        edits.Add(declaration);
+        edits.AddRange(result.Edits.Skip(edits.Count - 1).Select(x => x with { Offset = x.Offset + shift }));
+        return TextEdits.IsValid(source, edits) ? edits : null;
     }
 
     private static FileFormatResult CreateError(SourceDocument? document, string code, string message) =>

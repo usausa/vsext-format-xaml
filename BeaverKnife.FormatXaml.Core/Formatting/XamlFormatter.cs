@@ -43,7 +43,49 @@ public static class XamlFormatter
             return Fail(FormatStatus.LimitExceeded, scan.Diagnostic);
         }
 
-        var tokens = scan.Tokens.Span;
+        var edits = CreateEdits(source, scan.Tokens.Span, options, cancellationToken);
+        if ((edits is not null) && ChildElementSorter.CanSort(source, options))
+        {
+            edits = SortChildElements(source, scan.Tokens.Span, edits, options, cancellationToken);
+        }
+
+        if (edits is null)
+        {
+            return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
+        }
+
+        return new FormatResult(FormatStatus.Success, edits, []);
+    }
+
+    private static List<TextEdit>? SortChildElements(string source, ReadOnlySpan<XamlToken> tokens, List<TextEdit> edits, FormatterOptions options, CancellationToken cancellationToken)
+    {
+        var text = source;
+        if (edits.Count > 0)
+        {
+            text = TextEdits.Apply(source, edits);
+            tokens = XamlScanner.Scan(text, cancellationToken).Tokens.Span;
+        }
+
+        var sorted = ChildElementSorter.Sort(text, tokens, options, cancellationToken);
+        if (sorted is null)
+        {
+            return edits;
+        }
+
+        var scan = XamlScanner.Scan(sorted.Text, cancellationToken);
+        var sortedEdits = sorted.IsValid(tokens, scan.Tokens.Span) ? CreateEdits(sorted.Text, scan.Tokens.Span, options, cancellationToken) : null;
+        if (sortedEdits is null)
+        {
+            return null;
+        }
+
+        var result = TextEdits.Compose(edits, text, TextEdits.Compose(sorted.CreateEdits(text, tokens), sorted.Text, sortedEdits));
+        result.RemoveAll(x => source.AsSpan(x.Offset, x.Length).SequenceEqual(x.Replacement));
+        return TextEdits.IsValid(source, result) && (TextEdits.Apply(source, result) == TextEdits.Apply(sorted.Text, sortedEdits)) ? result : null;
+    }
+
+    private static List<TextEdit>? CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, CancellationToken cancellationToken)
+    {
         var lineBreak = LineBreak.Select(source, options.EndOfLine, out var mixed);
         var edits = CreateEdits(source, tokens, options, lineBreak, cancellationToken);
         if (mixed && (edits is not null))
@@ -55,12 +97,7 @@ public static class XamlFormatter
             }
         }
 
-        if (edits is null)
-        {
-            return Fail(FormatStatus.InternalError, new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, "Generated edits are invalid.", null, null, null, null));
-        }
-
-        return new FormatResult(FormatStatus.Success, edits, []);
+        return edits;
     }
 
     private static List<TextEdit>? CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, CancellationToken cancellationToken)
@@ -85,7 +122,9 @@ public static class XamlFormatter
         }
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.IndentSize, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.IndentSize, FormatterOptions.MaxSpaceCount, nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TabWidth, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.TabWidth, FormatterOptions.MaxSpaceCount, nameof(options));
         if (options.MaxLineLength is { } maxLineLength)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLineLength, nameof(options));
@@ -99,6 +138,7 @@ public static class XamlFormatter
         if (options.CommentPadding is { } commentPadding)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(commentPadding, nameof(options));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(commentPadding, FormatterOptions.MaxSpaceCount, nameof(options));
         }
 
         if (!IsValidElementNames(options.NoWrapElements))
@@ -114,6 +154,11 @@ public static class XamlFormatter
         if (options.SortAttributes && (options.AttributeGroups.Count == 0))
         {
             throw new ArgumentException("AttributeGroups is required when SortAttributes is enabled.", nameof(options));
+        }
+
+        if (options.SortSetters && (options.AttributeGroups.Count == 0))
+        {
+            throw new ArgumentException("AttributeGroups is required when SortSetters is enabled.", nameof(options));
         }
 
         if (options.WrapLongElements && (options.MaxLineLength is null))

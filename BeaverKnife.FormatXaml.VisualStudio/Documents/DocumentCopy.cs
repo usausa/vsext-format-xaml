@@ -1,79 +1,51 @@
 namespace BeaverKnife.FormatXaml.VisualStudio.Documents;
 
-using Microsoft.VisualStudio.Extensibility.Editor;
-
 internal sealed class DocumentCopy
 {
-    public const int AllVersions = Int32.MaxValue;
+    private readonly string documentPath;
 
-    private ITextDocumentSnapshot snapshot;
+    private readonly int index;
 
-    private string? owner;
+    private int? firstVersion;
 
-    private bool isClosed;
-
-    public DocumentCopy(string path, ITextDocumentSnapshot snapshot)
+    public DocumentCopy(string documentPath)
+        : this(documentPath, 0)
     {
-        this.snapshot = snapshot;
-        owner = path;
-        Path = path;
+    }
+
+    private DocumentCopy(string documentPath, int index)
+    {
+        this.documentPath = documentPath;
+        this.index = index;
+        Path = CreatePath(documentPath, index);
     }
 
     public string Path { get; }
 
-    public int VerifiedVersion { get; private set; }
+    public bool IsOpen { get; set; }
 
-    public bool IsForeign => !IsOwner(Path);
+    public bool IsConfirmed { get; set; }
 
-    public bool IsReliable => (VerifiedVersion == AllVersions) && !IsForeign;
+    public bool IsStarted => firstVersion is not null;
 
-    public bool Contains(ITextDocumentSnapshot other)
+    public bool IsReliable(int version) => IsConfirmed || (firstVersion == version);
+
+    public void Start(int version) => firstVersion ??= version;
+
+    public DocumentCopy Next(bool isOpen) => new(documentPath, index + 1) { IsOpen = isOpen };
+
+    private static string CreatePath(string path, int index)
     {
-        try
+        var characters = path.ToCharArray();
+        for (var i = characters.Length - 1; (i >= 0) && (index > 0); i--)
         {
-            _ = other.TranslatePositionTo(new TextPosition(snapshot, 0), TextPositionTrackingMode.Backward);
-            return true;
+            if (Char.IsAsciiLetter(characters[i]))
+            {
+                characters[i] ^= (index & 1) != 0 ? ' ' : '\0';
+                index >>= 1;
+            }
         }
-        catch (ArgumentException)
-        {
-            return false;
-        }
+
+        return new string(characters);
     }
-
-    public void Update(ITextDocumentSnapshot latest, int verifiedVersion)
-    {
-        if (latest.RpcContract.Version > snapshot.RpcContract.Version)
-        {
-            snapshot = latest;
-        }
-
-        VerifiedVersion = Math.Max(VerifiedVersion, verifiedVersion);
-    }
-
-    public void Open(string path)
-    {
-        if (IsOwner(path))
-        {
-            owner = isClosed ? path : null;
-            isClosed = false;
-        }
-    }
-
-    public void Close(string path)
-    {
-        if (IsOwner(path))
-        {
-            isClosed = true;
-        }
-    }
-
-    public void Rename(string oldPath, string newPath)
-    {
-        if (IsOwner(oldPath))
-        {
-            owner = newPath;
-        }
-    }
-
-    private bool IsOwner(string path) => String.Equals(owner, path, StringComparison.OrdinalIgnoreCase);
 }

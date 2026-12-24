@@ -193,7 +193,7 @@ public static class XamlScanner
             {
                 namespaces.Add((attributeName[XmlnsPrefix.Length..].ToString(), value.ToString()));
             }
-            else if (attributeName.SequenceEqual(XmlSpace) && value.SequenceEqual(Preserve))
+            else if (attributeName.SequenceEqual(XmlSpace) && value.Trim(" \t\r\n").SequenceEqual(Preserve))
             {
                 preserve = true;
             }

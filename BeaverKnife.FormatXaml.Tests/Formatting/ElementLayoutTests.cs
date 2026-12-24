@@ -61,6 +61,7 @@ public sealed class ElementLayoutTests
     [InlineData("<TextBlock><Run Text=\"A\" /><Bold>B</Bold></TextBlock>", "<TextBlock><Run Text=\"A\" /><Bold>B</Bold></TextBlock>")]
     [InlineData("<StackPanel><TextBlock><Span><Run /><Run /></Span></TextBlock></StackPanel>", "<StackPanel>\n    <TextBlock><Span><Run /><Run /></Span></TextBlock>\n</StackPanel>")]
     [InlineData("<A xml:space=\"preserve\"><B /><C /></A>", "<A xml:space=\"preserve\"><B /><C /></A>")]
+    [InlineData("<A xml:space=\" preserve\n\"><B /><C /></A>", "<A xml:space=\" preserve\n\"><B /><C /></A>")]
     [InlineData("<A><B xml:space=\"preserve\"><C /></B><D /></A>", "<A>\n    <B xml:space=\"preserve\"><C /></B>\n    <D />\n</A>")]
     [InlineData("<?xml version=\"1.0\"?><!-- c --><A />", "<?xml version=\"1.0\"?>\n<!-- c -->\n<A />")]
     [InlineData("<A>\r\n<B /><C />\r\n</A>", "<A>\r\n    <B />\r\n    <C />\r\n</A>")]

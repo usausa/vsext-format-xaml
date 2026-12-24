@@ -39,7 +39,9 @@ public sealed class FormattingInvariantTests
         ["formatMarkupExtensions"] = static x => x with { FormatMarkupExtensions = true },
         ["wrapMarkupExtensions"] = static x => x with { MaxAttributesOnOneLine = 0, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.Always, NoWrapMarkupExtensions = [] },
         ["wrapLongMarkupExtensions"] = static x => x with { IndentStyle = IndentStyle.Tab, AttributeIndent = AttributeIndent.Indent, FirstLineAttributes = ["x:Name", "Grid.*"], MaxLineLength = 60, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.LongLines },
-        ["valuesCrLf"] = static x => x with { EndOfLine = EndOfLine.CrLf, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.Always, ThicknessAttributes = ["Margin", "Padding", "*Thickness"] }
+        ["valuesCrLf"] = static x => x with { EndOfLine = EndOfLine.CrLf, FormatMarkupExtensions = true, WrapMarkupExtensions = MarkupExtensionWrap.Always, ThicknessAttributes = ["Margin", "Padding", "*Thickness"] },
+        ["childElements"] = static x => x with { AttributeGroups = ["Grid.*", "Width, Height, *Request", "Margin, Padding", "*"], SortGridChildren = true, SortSetters = true, VisualStatesBeforeContent = true },
+        ["childElementsNoBlankLines"] = static x => x with { MaxBlankLines = 0, AttributeGroups = ["*", "Margin, Padding", "Opacity"], SortGridChildren = true, SortSetters = true, VisualStatesBeforeContent = true }
     };
 
     public static TheoryData<string, string> Cases
@@ -74,16 +76,18 @@ public sealed class FormattingInvariantTests
 
         var result = XamlFormatter.Format(fixture.Input, options, token);
         Assert.Equal(FormatStatus.Success, result.Status);
+        Assert.True(TextEdits.IsValid(fixture.Input, result.Edits));
         var output = TextEdits.Apply(fixture.Input, result.Edits);
 
         var second = XamlFormatter.Format(output, options, token);
         Assert.Equal(FormatStatus.Success, second.Status);
         Assert.Empty(second.Edits);
 
+        var source = SortChildElements(fixture.Input, options, token);
         AssertLineBreaks(output, options);
-        AssertExcludedRanges(fixture.Input, output, options);
+        AssertExcludedRanges(source, output, options);
 
-        var (collapsedInput, before) = Collapse(fixture.Input, XamlScanner.Scan(fixture.Input, token).Tokens.Span, options.CollapseEmptyElements);
+        var (collapsedInput, before) = Collapse(source, XamlScanner.Scan(source, token).Tokens.Span, options.CollapseEmptyElements);
         var reordered = options.SortAttributes || (options.FirstLineAttributes.Count > 0);
         if (!reordered)
         {
@@ -94,17 +98,17 @@ public sealed class FormattingInvariantTests
         var values = options.FormatMarkupExtensions || (options.ThicknessAttributes.Count > 0);
         var after = GetTokens(output, token);
         Assert.Equal(before.Count, after.Count);
-        AssertBlankLines(fixture.Input, before, output, after, options);
+        AssertBlankLines(source, before, output, after, options);
         for (var i = 0; i < before.Count; i++)
         {
             Assert.Equal(before[i].Kind, after[i].Kind);
             Assert.Equal(before[i].IsProtected, after[i].IsProtected);
             if ((before[i].Kind == XamlTokenKind.Comment) && !before[i].IsProtected && ((options.CommentPadding is not null) || options.IndentComments))
             {
-                Assert.Equal(CommentText(fixture.Input, before[i].Range, options), CommentText(output, after[i].Range, options));
+                Assert.Equal(CommentText(source, before[i].Range, options), CommentText(output, after[i].Range, options));
                 if (options.IndentComments)
                 {
-                    AssertCommentShape(fixture.Input, before[i].Range, output, after[i].Range, options);
+                    AssertCommentShape(source, before[i].Range, output, after[i].Range, options);
                 }
 
                 continue;
@@ -112,11 +116,11 @@ public sealed class FormattingInvariantTests
 
             if ((before[i].Kind is not (XamlTokenKind.StartTag or XamlTokenKind.EndTag)) || before[i].IsProtected)
             {
-                Assert.Equal(Text(fixture.Input, before[i].Range, normalize), Text(output, after[i].Range, normalize));
+                Assert.Equal(Text(source, before[i].Range, normalize), Text(output, after[i].Range, normalize));
                 continue;
             }
 
-            Assert.Equal(Text(fixture.Input, before[i].Name), Text(output, after[i].Name));
+            Assert.Equal(Text(source, before[i].Name), Text(output, after[i].Name));
             if (before[i].Kind == XamlTokenKind.EndTag)
             {
                 Assert.Equal(after[i].Name.End + 1, after[i].Range.End);
@@ -125,7 +129,7 @@ public sealed class FormattingInvariantTests
 
             Assert.Equal(before[i].IsEmptyElement, after[i].IsEmptyElement);
             Assert.All(after[i].Attributes, static x => Assert.Equal(x.Name.End + 1, x.Value.Offset));
-            var expected = before[i].Attributes.Select(x => AttributeText(fixture.Input, x, normalize, values));
+            var expected = before[i].Attributes.Select(x => AttributeText(source, x, normalize, values));
             var actual = after[i].Attributes.Select(x => AttributeText(output, x, normalize, values));
             if (reordered)
             {
@@ -136,6 +140,32 @@ public sealed class FormattingInvariantTests
             Assert.Equal(expected, actual);
         }
     }
+
+    private static string SortChildElements(string source, FormatterOptions options, CancellationToken cancellationToken)
+    {
+        if (!ChildElementSorter.CanSort(source, options))
+        {
+            return source;
+        }
+
+        var layout = options with { SortGridChildren = false, SortSetters = false, VisualStatesBeforeContent = false };
+        source = TextEdits.Apply(source, XamlFormatter.Format(source, layout, cancellationToken).Edits);
+        var tokens = XamlScanner.Scan(source, cancellationToken).Tokens.Span;
+        var sorted = ChildElementSorter.Sort(source, tokens, options, cancellationToken);
+        if (sorted is null)
+        {
+            return source;
+        }
+
+        Assert.Equal(sorted.Text, TextEdits.Apply(source, sorted.CreateEdits(source, tokens)));
+        var sortedTokens = XamlScanner.Scan(sorted.Text, cancellationToken).Tokens.Span;
+        Assert.True(sorted.IsValid(tokens, sortedTokens));
+        Assert.Equal(GetTexts(source, tokens), GetTexts(sorted.Text, sortedTokens));
+        return sorted.Text;
+    }
+
+    private static List<string> GetTexts(string source, ReadOnlySpan<XamlToken> tokens) =>
+        tokens.ToArray().Select(x => Text(source, x.Range)).Order(StringComparer.Ordinal).ToList();
 
     private static List<XamlToken> GetTokens(string source, CancellationToken cancellationToken) =>
         XamlScanner.Scan(source, cancellationToken).Tokens.ToArray()
@@ -168,7 +198,7 @@ public sealed class FormattingInvariantTests
     private static int GetCollapsedEnd(string source, ReadOnlySpan<XamlToken> tokens, int index, CollapseEmptyElements mode)
     {
         var token = tokens[index];
-        if ((mode == CollapseEmptyElements.None) || (token.Kind != XamlTokenKind.StartTag) || token.IsProtected || token.IsEmptyElement)
+        if ((mode == CollapseEmptyElements.None) || (token.Kind != XamlTokenKind.StartTag) || token.IsProtected || token.IsEmptyElement || (Text(source, token.Name).Split(':')[^1] == "String"))
         {
             return -1;
         }

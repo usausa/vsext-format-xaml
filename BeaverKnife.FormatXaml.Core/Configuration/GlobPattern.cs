@@ -19,9 +19,8 @@ public sealed class GlobPattern
     public GlobPattern(string pattern, bool ignoreCase)
     {
         Pattern = pattern;
-        var normalized = Normalize(pattern).Trim('/');
-        matchSegment = !normalized.Contains('/', StringComparison.Ordinal);
-        var body = ToRegex(normalized);
+        matchSegment = !pattern.Replace('\\', '/').TrimEnd('/').Contains('/', StringComparison.Ordinal);
+        var body = ToRegex(Normalize(pattern));
         var options = RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
         regex = new Regex(matchSegment ? "^" + body + "$" : "^" + body + "(/.*)?$", options, MatchTimeout);
     }
@@ -30,7 +29,7 @@ public sealed class GlobPattern
 
     public bool IsMatch(string relativePath)
     {
-        var path = Normalize(relativePath).Trim('/');
+        var path = Normalize(relativePath);
         if (!matchSegment)
         {
             return regex.IsMatch(path);
@@ -50,7 +49,7 @@ public sealed class GlobPattern
     private static string Normalize(string value)
     {
         var path = value.Replace('\\', '/');
-        return path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path;
+        return (path.StartsWith("./", StringComparison.Ordinal) ? path[2..] : path).Trim('/');
     }
 
     private static string ToRegex(string pattern)

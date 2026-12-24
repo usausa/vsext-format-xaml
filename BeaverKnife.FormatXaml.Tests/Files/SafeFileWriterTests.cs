@@ -36,6 +36,17 @@ public sealed class SafeFileWriterTests
     }
 
     [Fact]
+    public void DeletedFileIsConflict()
+    {
+        using var temp = new TempDirectory();
+
+        var diagnostic = SafeFileWriter.Write(temp.Combine("A.xaml"), Original, Content);
+
+        Assert.Equal(DiagnosticCodes.Conflict, diagnostic?.Code);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temp.Path));
+    }
+
+    [Fact]
     public void ReadOnlyFileIsNotWritten()
     {
         using var temp = new TempDirectory();
@@ -149,6 +160,33 @@ public sealed class SafeFileWriterTests
 
         Assert.Equal(DiagnosticCodes.IoError, diagnostic?.Code);
         AssertFile(temp, path, Original);
+    }
+
+    [Fact]
+    public void RemainingBackupIsWarning()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Open files can be deleted.");
+
+        using var temp = new TempDirectory();
+        var path = temp.WriteBytes("A.xaml", Original);
+        FileStream? reader = null;
+        try
+        {
+            var diagnostic = SafeFileWriter.Write(path, Original, Content, (temporary, target, backup) =>
+            {
+                File.Move(target, backup);
+                File.Move(temporary, target);
+                reader = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.Read);
+            });
+
+            Assert.Equal(DiagnosticCodes.IoError, diagnostic?.Code);
+            Assert.Equal(DiagnosticSeverity.Warning, diagnostic?.Severity);
+            Assert.Equal(Content, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            reader?.Dispose();
+        }
     }
 
     private static void AssertFile(TempDirectory temp, string path, byte[] expected)

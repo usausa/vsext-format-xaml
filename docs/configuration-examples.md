@@ -413,7 +413,94 @@ Matched attributes are moved in the order of the patterns, also in elements that
 
 `"whitespace"` also changes the second `Grid`, and `"none"` keeps end tags. Avalonia passes whitespace-only content to type converters (`<SolidColorBrush> </SolidColorBrush>` calls `SolidColorBrush.Parse(" ")`), so `"whitespace"` can change the result in Avalonia.
 
-Elements that contain comments, CDATA, processing instructions or character references, and elements in `xml:space="preserve"`, are not changed.
+`String` elements (`<x:String></x:String>`), elements that contain comments, CDATA, processing instructions or character references, and elements in `xml:space="preserve"` are not changed.
+
+## sortGridChildren
+
+`true` sorts the child elements of `Grid` by `Grid.Row`, then `Grid.Column`. Blank lines divide the elements into blocks. Elements are sorted in each block, and the blocks are sorted by their first elements.
+
+```xml
+<Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*">
+    <Button Grid.Row="2" Grid.Column="1" />
+    <Button Grid.Row="2" />
+
+    <Label Text="Title" />
+    <ListView Grid.Row="1" />
+</Grid>
+```
+
+```xml
+<Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*">
+    <Label Text="Title" />
+    <ListView Grid.Row="1" />
+
+    <Button Grid.Row="2" />
+    <Button Grid.Row="2" Grid.Column="1" />
+</Grid>
+```
+
+The layout is not changed: elements that overlap, or that affect the sizes of the same rows or columns by `Grid.RowSpan` or `Grid.ColumnSpan`, keep their order. The tab order, the reading order, and in .NET MAUI and Avalonia the front-to-back order of parts outside the cells can change.  
+A comment covers the following elements without comments. The first of them is not moved, and the others are sorted only among themselves.  
+A `Grid` is not sorted when a row, column or span is not a number (e.g. a binding).
+
+## sortSetters
+
+`true` sorts `Setter` elements by `Property` in the order of `attributeGroups`. With `"attributeGroups": [ "WidthRequest, HeightRequest", "Margin", "*" ]`:
+
+```xml
+<Style TargetType="Label">
+    <Setter Property="TextColor" Value="Black" />
+    <Setter Property="HeightRequest" Value="24" />
+    <Setter Property="Margin" Value="4" />
+    <Setter Property="WidthRequest" Value="80" />
+</Style>
+```
+
+```xml
+<Style TargetType="Label">
+    <Setter Property="WidthRequest" Value="80" />
+    <Setter Property="HeightRequest" Value="24" />
+    <Setter Property="Margin" Value="4" />
+    <Setter Property="TextColor" Value="Black" />
+</Style>
+```
+
+`firstLineAttributes` is also used, and `sortAttributes` can be `false`.  
+Setters matched by the same pattern (e.g. `*`) keep the written order, even when `sortAttributesByName` is `true`.  
+Setters whose values are elements (e.g. `Template`) are put last. Setters with different values of `TargetName` are sorted separately, and setters of the same property keep their order.  
+A comment on the first setter is regarded as the heading of the setters when another setter has no comment, and the first setter is not moved.
+
+## visualStatesBeforeContent
+
+`true` puts `VisualStateManager.VisualStateGroups` after the property elements and before the content.
+
+```xml
+<Grid>
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <Label Text="Title" />
+    <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates" />
+    </VisualStateManager.VisualStateGroups>
+</Grid>
+```
+
+```xml
+<Grid>
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <VisualStateManager.VisualStateGroups>
+        <VisualStateGroup x:Name="CommonStates" />
+    </VisualStateManager.VisualStateGroups>
+    <Label Text="Title" />
+</Grid>
+```
+
+It is not moved when a `Resources` element stands between the content and the visual states, because WPF reads `StaticResource` in the written order.
+
+`sortGridChildren`, `sortSetters` and `visualStatesBeforeContent` move elements together with the comments directly above them and on the same line. Elements do not cross comments that are followed by a blank line. Elements are not moved when the parent contains text or comments that mark a range (`#region`, `#endregion`, `@formatter:`, and `ReSharper disable` and `restore`).
 
 ## formatMarkupExtensions
 
@@ -451,7 +538,7 @@ Quoted values, the inside of unquoted values (`StringFormat={}{0:N2}`) and the o
         Margin="4" />
 ```
 
-`"long"` breaks them only when the attribute exceeds `maxLineLength` on one line. `"maxLineLength": 80` with `"wrapMarkupExtensions": "long"` and `"noWrapMarkupExtensions": []` formats the following input:
+`"long"` breaks them only when the attribute exceeds `maxLineLength` on one line. `"maxLineLength": 80` with `"formatMarkupExtensions": true`, `"wrapMarkupExtensions": "long"` and `"noWrapMarkupExtensions": []` formats the following input:
 
 ```xml
 <StackPanel>

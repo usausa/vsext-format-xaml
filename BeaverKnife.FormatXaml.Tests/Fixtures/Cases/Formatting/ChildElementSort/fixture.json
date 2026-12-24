@@ -1,0 +1,19 @@
+{
+  "options": {
+    "noWrapElements": [
+      "Setter"
+    ],
+    "attributeGroups": [
+      "x:Name, x:Key",
+      "TargetType",
+      "Grid.Row, Grid.Column",
+      "Width*, Height*",
+      "Margin, Padding",
+      "Background*, Stroke*, TextColor",
+      "*"
+    ],
+    "sortGridChildren": true,
+    "sortSetters": true,
+    "visualStatesBeforeContent": true
+  }
+}

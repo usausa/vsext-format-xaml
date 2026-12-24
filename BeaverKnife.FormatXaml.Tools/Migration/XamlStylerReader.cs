@@ -3,6 +3,7 @@ namespace BeaverKnife.FormatXaml.Tools.Migration;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 
@@ -45,6 +46,12 @@ internal static class XamlStylerReader
             bytes = bytes[Encoding.UTF8.Preamble.Length..];
         }
 
+        if (!Utf8.IsValid(bytes))
+        {
+            diagnostics.Add(CreateError(DiagnosticCodes.InvalidConfiguration, "The file is not UTF-8.", displayPath, null));
+            return null;
+        }
+
         var controls = new List<int>();
         var lineBreaks = new List<int>();
         var content = Escape(bytes, controls, lineBreaks);
@@ -52,9 +59,9 @@ internal static class XamlStylerReader
         {
             return ParseEntries(content, controls, lineBreaks, displayPath, diagnostics);
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
-            var line = ex.LineNumber is { } number ? GetLine(content, GetLineOffset(content, (int)number), lineBreaks) : (int?)null;
+            var line = ex is JsonException { LineNumber: { } number } ? GetLine(content, GetLineOffset(content, (int)number), lineBreaks) : (int?)null;
             diagnostics.Add(CreateError(DiagnosticCodes.InvalidConfiguration, "The file is not valid JSON.", displayPath, line));
             return null;
         }

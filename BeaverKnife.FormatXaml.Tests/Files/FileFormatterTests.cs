@@ -2,6 +2,7 @@ namespace BeaverKnife.FormatXaml.Core.Files;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
+using BeaverKnife.FormatXaml.Core.Formatting;
 using BeaverKnife.FormatXaml.Core.Options;
 
 public sealed class FileFormatterTests
@@ -68,6 +69,25 @@ public sealed class FileFormatterTests
         Assert.Empty(result.Edits);
         Assert.Equal(FileEncoding.Utf8Bom, result.OutputEncoding);
         Assert.Equal(SourceDocument.Encode(Formatted, FileEncoding.Utf8Bom), File.ReadAllBytes(path));
+    }
+
+    [Theory]
+    [InlineData("utf-8", FileEncoding.Utf8, "utf-16le", FileEncoding.Utf16Le, "utf-16")]
+    [InlineData("utf-16", FileEncoding.Utf16Le, "utf-8", FileEncoding.Utf8, "utf-8")]
+    public void ConvertedDeclarationIsMeasured(string declared, FileEncoding source, string name, FileEncoding target, string expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(".format-xaml.json", $"{{ \"encoding\": \"{name}\", \"breakElements\": false, \"endOfLine\": \"lf\" }}");
+        var path = temp.WriteBytes("A.xaml", SourceDocument.Encode($"<?xml version=\"1.0\"\r\n encoding=\"{declared}\"?><Grid A=\"1\" B=\"2\" C=\"3\" />\r\n", source));
+
+        var result = FormatAndWrite(path);
+
+        Assert.Equal(FileFormatStatus.Formatted, result.Status);
+        var indent = new string(' ', $" encoding=\"{expected}\"?><Grid ".Length);
+        var text = $"<?xml version=\"1.0\"\n encoding=\"{expected}\"?><Grid A=\"1\"\n{indent}B=\"2\"\n{indent}C=\"3\" />\n";
+        Assert.Equal(text, TextEdits.Apply(result.Source!.Text, result.Edits));
+        Assert.Equal(SourceDocument.Encode(text, target), File.ReadAllBytes(path));
+        Assert.Equal(FileFormatStatus.Unchanged, FormatAndWrite(path).Status);
     }
 
     [Theory]

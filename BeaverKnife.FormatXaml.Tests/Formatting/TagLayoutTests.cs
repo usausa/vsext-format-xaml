@@ -266,6 +266,8 @@ public sealed class TagLayoutTests
         Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { MaxAttributesOnOneLine = -1 }, token));
         Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { MaxAttributesPerLine = 0 }, token));
         Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { IndentSize = 0 }, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { IndentSize = 101 }, token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => XamlFormatter.Format("<Grid />", IndentOptions with { TabWidth = 101 }, token));
     }
 
     private static string Format(string source, FormatterOptions options)

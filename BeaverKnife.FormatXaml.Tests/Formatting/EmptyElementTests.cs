@@ -22,6 +22,9 @@ public sealed class EmptyElementTests
     [InlineData("<A xml:space=\"preserve\"><B></B></A>", "<A xml:space=\"preserve\"><B></B></A>")]
     [InlineData("<A xml:space=\"preserve\"></A>", "<A xml:space=\"preserve\"></A>")]
     [InlineData("<A " + CodeNamespace + "><x:Code></x:Code></A>", "<A " + CodeNamespace + ">\n    <x:Code></x:Code>\n</A>")]
+    [InlineData("<x:String x:Key=\"A\"></x:String>", "<x:String x:Key=\"A\"></x:String>")]
+    [InlineData("<String></String>", "<String></String>")]
+    [InlineData("<x:StringItem></x:StringItem>", "<x:StringItem />")]
     public void EmptyElementsAreCollapsed(string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default));
@@ -35,6 +38,7 @@ public sealed class EmptyElementTests
     [InlineData("<Grid>&#32;</Grid>", "<Grid>&#32;</Grid>")]
     [InlineData("<Grid> <!-- c --> </Grid>", "<Grid>\n    <!-- c -->\n</Grid>")]
     [InlineData("<A xml:space=\"preserve\"><B> </B></A>", "<A xml:space=\"preserve\"><B> </B></A>")]
+    [InlineData("<A><x:String></x:String><x:String> </x:String></A>", "<A>\n    <x:String></x:String>\n    <x:String> </x:String>\n</A>")]
     public void WhitespaceElementsAreCollapsed(string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default with { CollapseEmptyElements = CollapseEmptyElements.Whitespace }));

@@ -1,5 +1,6 @@
 namespace BeaverKnife.FormatXaml.Core.Cli;
 
+using System.Text;
 using System.Text.Json;
 
 using BeaverKnife.FormatXaml.Core.Configuration;
@@ -66,6 +67,9 @@ public sealed class ConfigMigrateTests
         Assert.True(options.BreakElements);
         Assert.Null(options.MaxBlankLines);
         Assert.Equal(CollapseEmptyElements.Whitespace, options.CollapseEmptyElements);
+        Assert.False(options.SortGridChildren);
+        Assert.False(options.SortSetters);
+        Assert.True(options.VisualStatesBeforeContent);
         Assert.True(options.IndentComments);
     }
 
@@ -82,7 +86,8 @@ public sealed class ConfigMigrateTests
         Assert.Contains("converted   MaxAttributesPerLine = 1 (default) -> maxAttributesPerLine = 1, separateCatchAllAttributes = false", result.Output, StringComparison.Ordinal);
         Assert.Contains("converted   NewlineExemptionElements = \"Setter, GradientStop\" (line 5) -> noWrapElements = [2 items]: Line breaks in the string were accepted.", result.Output, StringComparison.Ordinal);
         Assert.Contains("approximate AttributeOrderingRuleGroups = [4 items] (line 8)", result.Output, StringComparison.Ordinal);
-        Assert.Contains("unsupported ReorderVSM = First (line 14)", result.Output, StringComparison.Ordinal);
+        Assert.Contains("approximate ReorderVSM = First (line 14) -> visualStatesBeforeContent = true: Visual states are put after all property elements before the content, and the other elements are not moved.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("converted   ReorderGridChildren = false (default) -> sortGridChildren = false", result.Output, StringComparison.Ordinal);
         Assert.Contains("ignored     ThicknessSeparator = None (line 15)", result.Output, StringComparison.Ordinal);
         Assert.Contains("ignored     ThicknessAttributes = \"Margin, Padding, BorderThickness, ThumbnailClipMargin\" (default): Only converted with ThicknessSeparator Comma.", result.Output, StringComparison.Ordinal);
         Assert.Contains("approximate FormatMarkupExtension = true (default) -> formatMarkupExtensions = true, wrapMarkupExtensions = \"always\", separateMarkupExtensions = true: Values that cannot be parsed are not changed. x:Bind values and x: attributes are kept on one line.", result.Output, StringComparison.Ordinal);
@@ -109,7 +114,7 @@ public sealed class ConfigMigrateTests
         Assert.Equal(SettingsFileName, root.GetProperty("source").GetString());
         Assert.Equal(4, root.GetProperty("configuration").GetProperty("attributeGroups").GetArrayLength());
         var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "ReorderVSM");
-        Assert.Equal("unsupported", item.GetProperty("status").GetString());
+        Assert.Equal("approximate", item.GetProperty("status").GetString());
         Assert.Equal(14, item.GetProperty("line").GetInt32());
     }
 
@@ -235,15 +240,61 @@ public sealed class ConfigMigrateTests
         Assert.Equal(0, result.ExitCode);
         using var document = JsonDocument.Parse(result.Output);
         var root = document.RootElement;
-        Assert.Equal(["Margin", "Padding"], root.GetProperty("configuration").GetProperty(ConfigurationKeys.ThicknessAttributes).EnumerateArray().Select(static x => x.GetString()));
+        Assert.Equal(["Margin", "Padding", "*Thickness"], root.GetProperty("configuration").GetProperty(ConfigurationKeys.ThicknessAttributes).EnumerateArray().Select(static x => x.GetString()));
         var item = root.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "ThicknessAttributes");
         Assert.Equal("approximate", item.GetProperty("status").GetString());
-        Assert.Equal("Invalid names were skipped: *Thickness, a b.", item.GetProperty("message").GetString());
+        Assert.Equal("Invalid patterns were skipped: a b. XAML Styler also matches prefixed names with: *Thickness.", item.GetProperty("message").GetString());
+    }
+
+    [Theory]
+    [InlineData("{ \"ReorderVSM\": \"None\" }", "ReorderVSM", "converted", ConfigurationKeys.VisualStatesBeforeContent, false)]
+    [InlineData("{ \"ReorderVSM\": 1 }", "ReorderVSM", "approximate", ConfigurationKeys.VisualStatesBeforeContent, true)]
+    [InlineData("{ \"ReorderVSM\": \"Last\" }", "ReorderVSM", "unsupported", ConfigurationKeys.VisualStatesBeforeContent, null)]
+    [InlineData("{}", "ReorderVSM", "unsupported", ConfigurationKeys.VisualStatesBeforeContent, null)]
+    [InlineData("{ \"ReorderGridChildren\": true }", "ReorderGridChildren", "approximate", ConfigurationKeys.SortGridChildren, true)]
+    [InlineData("{}", "ReorderGridChildren", "converted", ConfigurationKeys.SortGridChildren, false)]
+    [InlineData("{ \"ReorderSetters\": \"None\" }", "ReorderSetters", "converted", ConfigurationKeys.SortSetters, false)]
+    [InlineData("{ \"ReorderSetters\": \"Property\" }", "ReorderSetters", "approximate", ConfigurationKeys.SortSetters, true)]
+    [InlineData("{ \"ReorderSetters\": 2 }", "ReorderSetters", "approximate", ConfigurationKeys.SortSetters, true)]
+    [InlineData("{ \"ReorderSetters\": \"TargetNameThenProperty\" }", "ReorderSetters", "approximate", ConfigurationKeys.SortSetters, true)]
+    [InlineData("{ \"ReorderSetters\": \"Property\", \"AttributeOrderingRuleGroups\": [] }", "ReorderSetters", "approximate", ConfigurationKeys.SortSetters, false)]
+    [InlineData("{ \"ReorderSetters\": \"None\", \"AttributeOrderingRuleGroups\": [] }", "ReorderSetters", "converted", ConfigurationKeys.SortSetters, false)]
+    public async Task ChildElementOrderIsConverted(string settings, string name, string status, string key, bool? expected)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, settings);
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        SchemaValidator.AssertValid(SchemaValidator.ConfigMigrate, result.Output);
+        using var document = JsonDocument.Parse(result.Output);
+        var root = document.RootElement;
+        Assert.Equal(expected, root.GetProperty("configuration").TryGetProperty(key, out var value) ? value.GetBoolean() : null);
+        var item = root.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("key").GetString() == name);
+        Assert.Equal(status, item.GetProperty("status").GetString());
+    }
+
+    [Theory]
+    [InlineData("true", "unsupported")]
+    [InlineData("false", "ignored")]
+    public async Task CanvasChildrenAreNotSorted(string value, string status)
+    {
+        using var temp = new TempDirectory();
+        temp.Write(SettingsFileName, $"{{ \"ReorderCanvasChildren\": {value} }}");
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName, "--format", "json");
+
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        var item = document.RootElement.GetProperty("items").EnumerateArray().Single(static x => x.GetProperty("key").GetString() == "ReorderCanvasChildren");
+        Assert.Equal(status, item.GetProperty("status").GetString());
     }
 
     [Theory]
     [InlineData("{ \"CommentPadding\": 1 }", 1)]
     [InlineData("{ \"CommentPadding\": -1 }", 0)]
+    [InlineData("{ \"CommentPadding\": 101 }", 100)]
     [InlineData("{}", 2)]
     public async Task CommentPaddingIsConverted(string settings, int expected)
     {
@@ -377,6 +428,7 @@ public sealed class ConfigMigrateTests
     [InlineData("{\n  \"ReorderVSM\": 3\n}", 2, "Invalid value")]
     [InlineData("{\n  \"ReorderVSM\": \"Top\"\n}", 2, "Invalid value")]
     [InlineData("{\n  \"AttributeOrderingRuleGroups\": [ 1 ]\n}", 2, "Invalid value")]
+    [InlineData("{\n  \"FirstLineAttributes\": \"\\ud800\"\n}", 2, "Invalid value")]
     [InlineData("{\n  'IndentSize': 4\n}", 2, "not valid JSON")]
     [InlineData("[]", 1, "JSON object")]
     public async Task InvalidSettingsAreErrors(string settings, int line, string message)
@@ -390,6 +442,21 @@ public sealed class ConfigMigrateTests
         Assert.Contains($"{SettingsFileName}({line}): error XAMLFORMAT200: ", result.Output, StringComparison.Ordinal);
         Assert.Contains(message, result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(temp.Combine(ConfigurationKeys.FileName)));
+    }
+
+    [Theory]
+    [InlineData("{ \"FirstLineAttributes\": \"\u00e9\" }", "The file is not UTF-8.")]
+    [InlineData("{ \"Unknown\": \"\u00e9\" }", "The file is not UTF-8.")]
+    [InlineData("{ \"\\ud800\": 1 }", "The file is not valid JSON.")]
+    public async Task InvalidTextIsError(string settings, string message)
+    {
+        using var temp = new TempDirectory();
+        temp.WriteBytes(SettingsFileName, Encoding.Latin1.GetBytes(settings));
+
+        var result = await CliRunner.RunAsync(temp.Path, "config", "migrate", SettingsFileName);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains($"{SettingsFileName}: error XAMLFORMAT200: {message}", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

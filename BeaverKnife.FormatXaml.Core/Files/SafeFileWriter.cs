@@ -14,6 +14,11 @@ public static class SafeFileWriter
     internal static Diagnostic? Write(string path, ReadOnlyMemory<byte> original, ReadOnlyMemory<byte> content, Action<string, string, string> replace)
     {
         var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            return CreateDiagnostic(DiagnosticCodes.Conflict, "The file was deleted by another process.");
+        }
+
         if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
         {
             return CreateDiagnostic(DiagnosticCodes.NotWritable, "Symbolic links are not written.");
@@ -65,7 +70,7 @@ public static class SafeFileWriter
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            diagnostic ??= CreateDiagnostic(DiagnosticCodes.IoError, ex.Message);
+            diagnostic ??= CreateDiagnostic(DiagnosticCodes.IoError, ex.Message) with { Severity = DiagnosticSeverity.Warning };
         }
 
         return diagnostic;

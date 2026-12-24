@@ -42,10 +42,7 @@ public sealed class ExtensionEntrypoint : Extension
             InstallationTargetArchitecture = VisualStudioArchitecture.Amd64 | VisualStudioArchitecture.Arm64,
             Preview = false
         },
-        LoadedWhen = ActivationConstraint.Or(
-            ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveEditorFileName, DocumentFormatter.FileNamePattern),
-            ActivationConstraint.ClientContext(ClientContextKey.Shell.ActiveSelectionFileName, DocumentFormatter.FileNamePattern),
-            ActivationConstraint.SolutionState(SolutionState.Exists))
+        LoadedWhen = ActivationConstraint.Or(DocumentConstraints.ActiveXaml, ActivationConstraint.SolutionState(SolutionState.Exists))
     };
 
     protected override void InitializeServices(IServiceCollection serviceCollection)

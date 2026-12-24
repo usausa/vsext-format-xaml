@@ -58,6 +58,29 @@ public sealed class TargetFilesTests
         Assert.Equal([outside], selection.Outside);
     }
 
+    [Theory]
+    [InlineData("App/Shared", "App/Shared/A.xaml")]
+    [InlineData("App/Shared", "App/Shared/Views/A.xaml")]
+    [InlineData("App/A.xaml", "App/A.xaml")]
+    public void FileBehindLinkIsSeparated(string link, string path)
+    {
+        var linked = Combine(path.Split('/'));
+
+        var selection = TargetFiles.Select([new ProjectFile(linked, null, Project), File("App", "B.xaml")], null, [Root], x => x == Combine(link.Split('/')));
+
+        Assert.Equal([Combine("App", "B.xaml")], selection.Files);
+        Assert.Equal([linked], selection.Outside);
+    }
+
+    [Fact]
+    public void LinkAboveProjectIsAllowed()
+    {
+        var selection = TargetFiles.Select([File("App", "A.xaml")], null, [Root, Project], static x => x == Project);
+
+        Assert.Equal([Combine("App", "A.xaml")], selection.Files);
+        Assert.Empty(selection.Outside);
+    }
+
     [Fact]
     public void DriveRootContainsAllFiles()
     {

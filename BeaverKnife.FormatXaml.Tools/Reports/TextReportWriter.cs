@@ -20,6 +20,7 @@ internal static class TextReportWriter
                     break;
                 case FileStatus.Formatted:
                     writer.WriteLine(file.Path + ": formatted" + FormatEncodingChange(file));
+                    WriteDiagnostics(writer, file.Diagnostics, file.Path, written);
                     break;
                 case FileStatus.Error:
                     WriteDiagnostics(writer, file.Diagnostics, file.Path, written);

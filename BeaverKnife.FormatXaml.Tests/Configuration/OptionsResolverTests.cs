@@ -1,5 +1,7 @@
 namespace BeaverKnife.FormatXaml.Core.Configuration;
 
+using System.Text;
+
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Options;
 
@@ -104,7 +106,10 @@ public sealed class OptionsResolverTests
               "fillFirstLine": true,
               "attributeGroups": [ "x:Name", "*" ],
               "sortAttributes": true,
-              "sortAttributesByName": true
+              "sortAttributesByName": true,
+              "sortGridChildren": true,
+              "sortSetters": true,
+              "visualStatesBeforeContent": true
             }
             """);
 
@@ -115,6 +120,9 @@ public sealed class OptionsResolverTests
         Assert.True(options.FillFirstLine);
         Assert.True(options.SortAttributes);
         Assert.True(options.SortAttributesByName);
+        Assert.True(options.SortGridChildren);
+        Assert.True(options.SortSetters);
+        Assert.True(options.VisualStatesBeforeContent);
     }
 
     [Theory]
@@ -318,7 +326,27 @@ public sealed class OptionsResolverTests
     }
 
     [Theory]
+    [InlineData("\"wrapLongElements\": true,\n  \"maxLineLength\": \"120\"", "Invalid value '120' for 'maxLineLength'.")]
+    [InlineData("\"sortAttributes\": true,\n  \"attributeGroups\": \"Name\"", "Invalid value 'Name' for 'attributeGroups'.")]
+    [InlineData("\"sortAttributes\": true,\n  \"attributeGroups\": [ \"a b\" ]", "Invalid value 'a b' for 'attributeGroups'.")]
+    [InlineData("\"sortSetters\": true,\n  \"attributeGroups\": \"Name\"", "Invalid value 'Name' for 'attributeGroups'.")]
+    [InlineData("\"wrapMarkupExtensions\": \"always\",\n  \"formatMarkupExtensions\": \"true\"", "Invalid value 'true' for 'formatMarkupExtensions'.")]
+    public void InvalidRequiredValueIsReportedOnce(string settings, string message)
+    {
+        using var temp = new TempDirectory();
+        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  {settings}\n}}\n");
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(new DiagnosticLocation(config, 3, null), diagnostic.Location);
+        Assert.Equal(message, diagnostic.Message);
+    }
+
+    [Theory]
     [InlineData(ConfigurationKeys.SortAttributes)]
+    [InlineData(ConfigurationKeys.SortSetters)]
     public void AttributeGroupsAreRequired(string key)
     {
         using var temp = new TempDirectory();
@@ -392,6 +420,9 @@ public sealed class OptionsResolverTests
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
         Assert.Equal(3, result.Options?.TabWidth);
+        var tabWidth = Assert.Single(result.Values, static x => x.Key == ConfigurationKeys.TabWidth);
+        Assert.Equal("3", tabWidth.Value);
+        Assert.Equal(OptionOrigin.Default, tabWidth.Origin);
     }
 
     [Fact]
@@ -423,7 +454,9 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.IndentStyle, "\"Space\"")]
     [InlineData(ConfigurationKeys.IndentSize, "0")]
     [InlineData(ConfigurationKeys.IndentSize, "\"2\"")]
+    [InlineData(ConfigurationKeys.IndentSize, "101")]
     [InlineData(ConfigurationKeys.TabWidth, "-1")]
+    [InlineData(ConfigurationKeys.TabWidth, "101")]
     [InlineData(ConfigurationKeys.WrapMode, "\"groups\"")]
     [InlineData(ConfigurationKeys.MaxAttributesOnOneLine, "-1")]
     [InlineData(ConfigurationKeys.MaxAttributesOnOneLine, "2147483648")]
@@ -453,6 +486,7 @@ public sealed class OptionsResolverTests
     [InlineData(ConfigurationKeys.CollapseEmptyElements, "\"all\"")]
     [InlineData(ConfigurationKeys.CollapseEmptyElements, "true")]
     [InlineData(ConfigurationKeys.CommentPadding, "-1")]
+    [InlineData(ConfigurationKeys.CommentPadding, "101")]
     [InlineData(ConfigurationKeys.CommentPadding, "1.5")]
     [InlineData(ConfigurationKeys.CommentPadding, "\"1\"")]
     [InlineData(ConfigurationKeys.IndentComments, "\"true\"")]
@@ -487,7 +521,7 @@ public sealed class OptionsResolverTests
     public void InvalidValueIsConfigurationError(string key, string value)
     {
         using var temp = new TempDirectory();
-        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  \"indentSize\": 4,\n  \"{key}\": {value}\n}}\n");
+        var config = temp.Write(ConfigurationKeys.FileName, $"{{\n  // comment\n  \"{key}\": {value}\n}}\n");
 
         var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
 
@@ -517,6 +551,24 @@ public sealed class OptionsResolverTests
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
         Assert.Equal(new DiagnosticLocation(config, line, null), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("{\n  \"exclude\": [ \"\u00e9\" ]\n}", "The configuration file is not UTF-8.")]
+    [InlineData("{\n  \"\u00e9\": 1\n}", "The configuration file is not UTF-8.")]
+    [InlineData("{\n  \"exclude\": [ \"\\ud800\" ]\n}", "The configuration file is not valid JSON.")]
+    public void InvalidTextIsConfigurationError(string content, string message)
+    {
+        using var temp = new TempDirectory();
+        var config = temp.WriteBytes(ConfigurationKeys.FileName, Encoding.Latin1.GetBytes(content));
+
+        var result = OptionsResolver.Resolve(temp.Combine("MainPage.xaml"));
+
+        Assert.Null(result.Options);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidConfiguration, diagnostic.Code);
+        Assert.Equal(new DiagnosticLocation(config, null, null), diagnostic.Location);
+        Assert.Equal(message, diagnostic.Message);
     }
 
     [Fact]

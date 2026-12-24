@@ -3,6 +3,7 @@ namespace BeaverKnife.FormatXaml.VisualStudio.Diagnostics;
 using System.Collections.Concurrent;
 using System.Globalization;
 
+using BeaverKnife.FormatXaml.VisualStudio.Documents;
 using BeaverKnife.FormatXaml.VisualStudio.Formatting;
 
 using Microsoft.ServiceHub.Framework;
@@ -23,9 +24,11 @@ public sealed class ErrorListReporter : IDisposable
 {
     private const string ProviderName = "Format XAML";
 
+    private static readonly TimeSpan UpdateLimit = TimeSpan.FromSeconds(1);
+
     private readonly OutputLog log;
 
-    private readonly ConcurrentDictionary<string, Uri> reported = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> reported = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly WorkspacesExtensibility workspaces;
 
@@ -53,54 +56,41 @@ public sealed class ErrorListReporter : IDisposable
             return ClearAsync(path, cancellationToken);
         }
 
-        return outcome.Document is { } document
-            ? ReportAsync(path, document.Uri, document.RpcContract.Version, outcome.Diagnostics.Select(x => Create(x, GetRange(document, x))).ToList(), cancellationToken)
-            : ReportAsync(path, new Uri(path), 0, outcome.Diagnostics.Select(static x => Create(x, GetRange(x))).ToList(), cancellationToken);
+        var document = outcome.Document;
+        var diagnostics = outcome.Diagnostics.Select(x => Create(x, document is null ? GetRange(x) : GetRange(document, x))).ToList();
+        return ReportAsync(reported.GetOrAdd(path, path), document?.RpcContract.Version ?? 0, diagnostics, cancellationToken);
     }
 
     public Task ClearAsync(string path, CancellationToken cancellationToken) =>
-        reported.TryGetValue(path, out var uri) ? ReportAsync(path, uri, 0, [], cancellationToken) : Task.CompletedTask;
+        reported.TryRemove(path, out var reportedPath) ? ReportAsync(reportedPath, 0, [], cancellationToken) : Task.CompletedTask;
 
     private async Task OnSolutionChangedAsync(ProjectQueryableSpaceChangedEventArgs e)
     {
+        foreach (var path in reported.Keys)
+        {
+            await ClearAsync(path, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    private async Task ReportAsync(string path, int version, List<RpcDiagnostic> diagnostics, CancellationToken cancellationToken) =>
+        await Task.WhenAny(SendAsync(path, version, diagnostics), Task.Delay(UpdateLimit, cancellationToken)).ConfigureAwait(false);
+
+    private async Task SendAsync(string path, int version, List<RpcDiagnostic> diagnostics)
+    {
         try
         {
-            foreach (var (path, uri) in reported)
-            {
-                await ReportAsync(path, uri, 0, [], CancellationToken.None).ConfigureAwait(false);
-            }
+            var uri = OpenDocuments.CreateUri(path);
+            using var rental = await client.GetProxyAsync<IDiagnosticManagerService>(VisualStudioServices.VS2019_7.DiagnosticManagerService, CancellationToken.None).ConfigureAwait(false);
+            var service = rental.Proxy ?? throw new InvalidOperationException("The diagnostic manager service is not available.");
+            await service.SetDiagnosticsAsync(uri.ToString(), [new DiagnosticCollection(uri, version, diagnostics)], CancellationToken.None).ConfigureAwait(false);
+            var state = diagnostics.Count > 0 ? String.Format(CultureInfo.InvariantCulture, "{0} diagnostics", diagnostics.Count) : "cleared";
+            await log.WriteAsync($"Error list {path}: {state}").ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await log.WriteAsync($"Error list: update failed: {ex.Message}").ConfigureAwait(false);
+            reported.TryAdd(path, path);
+            await log.WriteAsync($"Error list {path}: update failed: {ex.Message}").ConfigureAwait(false);
         }
-    }
-
-    private async Task ReportAsync(string path, Uri uri, int version, List<RpcDiagnostic> diagnostics, CancellationToken cancellationToken)
-    {
-        if (reported.TryGetValue(path, out var previous) && (previous != uri))
-        {
-            await SetAsync(previous, 0, [], cancellationToken).ConfigureAwait(false);
-        }
-
-        await SetAsync(uri, version, diagnostics, cancellationToken).ConfigureAwait(false);
-        if (diagnostics.Count > 0)
-        {
-            reported[path] = uri;
-            await log.WriteAsync(String.Format(CultureInfo.InvariantCulture, "Error list {0}: {1} diagnostics", path, diagnostics.Count)).ConfigureAwait(false);
-        }
-        else
-        {
-            reported.TryRemove(path, out _);
-            await log.WriteAsync($"Error list {path}: cleared").ConfigureAwait(false);
-        }
-    }
-
-    private async Task SetAsync(Uri uri, int version, List<RpcDiagnostic> diagnostics, CancellationToken cancellationToken)
-    {
-        using var rental = await client.GetProxyAsync<IDiagnosticManagerService>(VisualStudioServices.VS2019_7.DiagnosticManagerService, cancellationToken).ConfigureAwait(false);
-        var service = rental.Proxy ?? throw new InvalidOperationException("The diagnostic manager service is not available.");
-        await service.SetDiagnosticsAsync(uri.ToString(), [new DiagnosticCollection(uri, version, diagnostics)], cancellationToken).ConfigureAwait(false);
     }
 
     private static Range GetRange(ITextDocumentSnapshot snapshot, CoreDiagnostic diagnostic)

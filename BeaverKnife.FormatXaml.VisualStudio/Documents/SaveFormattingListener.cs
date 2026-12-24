@@ -16,8 +16,6 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
 {
     private const string Trigger = "Save";
 
-    private static readonly TimeSpan ReportLimit = TimeSpan.FromSeconds(1);
-
     private readonly VisualStudioExtensibility extensibility;
 
     private readonly OpenDocuments documents;
@@ -114,7 +112,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
     public Task SavedAsync(DocumentEventArgs e, CancellationToken token)
     {
         var path = DocumentFormatter.GetDisplayPath(e.Moniker);
-        return outcomes.TryRemove(path, out var outcome) ? ReportAsync(path, reporter.UpdateAsync(path, outcome, token), token) : Task.CompletedTask;
+        return outcomes.TryRemove(path, out var outcome) ? reporter.UpdateAsync(path, outcome, token) : Task.CompletedTask;
     }
 
     public Task OpenedAsync(DocumentEventArgs e, CancellationToken token) => documents.OpenedAsync(DocumentFormatter.GetDisplayPath(e.Moniker));
@@ -124,7 +122,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         var path = DocumentFormatter.GetDisplayPath(e.Moniker);
         documents.Closed(path);
         outcomes.TryRemove(path, out _);
-        return ReportAsync(path, reporter.ClearAsync(path, token), token);
+        return reporter.ClearAsync(path, token);
     }
 
     public Task RenamedAsync(RenamedDocumentEventArgs e, CancellationToken token)
@@ -137,7 +135,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
             outcomes[path] = outcome with { Document = null };
         }
 
-        return ReportAsync(oldPath, reporter.ClearAsync(oldPath, token), token);
+        return reporter.ClearAsync(oldPath, token);
     }
 
     public Task ShownAsync(DocumentEventArgs e, CancellationToken token) => Task.CompletedTask;
@@ -150,7 +148,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             cancellation.CancelAfter(timeout);
-            return await formatter.FormatAsync(moniker, null, true, false, work.Trace, cancellation.Token).ConfigureAwait(false);
+            return await formatter.FormatAsync(moniker, true, false, work.Trace, cancellation.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -159,18 +157,6 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
             {
                 await log.WriteAsync(String.Format(CultureInfo.InvariantCulture, "{0} {1}: abandoned work ended {2} ms [{3}]", Trigger, work.Path, (long)work.Trace.Elapsed.TotalMilliseconds, work.Trace)).ConfigureAwait(false);
             }
-        }
-    }
-
-    private async Task ReportAsync(string path, Task update, CancellationToken token)
-    {
-        try
-        {
-            await update.WaitAsync(ReportLimit, token).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _ = log.WriteAsync($"{Trigger} {path}: error list update failed: {ex.Message}");
         }
     }
 

@@ -119,20 +119,20 @@ public sealed class BulkFormatter
     private async Task FormatFileAsync(BulkScope scope, string path, BulkResult result, CancellationToken cancellationToken)
     {
         var trace = new FormatTrace();
-        trace.Begin("lookup");
-        var document = await documents.FindAsync(path, cancellationToken).ConfigureAwait(false);
         FormatOutcome outcome;
         using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            timeout.CancelAfter(FileTimeout);
             try
             {
+                trace.Begin("lookup");
+                var document = await documents.FindAsync(path, cancellationToken).ConfigureAwait(false);
+                timeout.CancelAfter(FileTimeout);
                 outcome = document is null
                     ? FormatFile(path, trace, timeout.Token)
-                    : await formatter.FormatAsync(document.Moniker, null, false, document.IsReadOnly, trace, timeout.Token).ConfigureAwait(false);
+                    : await formatter.FormatAsync(document.Moniker, false, document.IsReadOnly, trace, timeout.Token).ConfigureAwait(false);
                 if (document is not null && outcome.Kind == FormatOutcomeKind.Formatted)
                 {
-                    var saved = !document.IsDirty && await formatter.SaveAsync(path, trace, CancellationToken.None).ConfigureAwait(false);
+                    var saved = !document.IsDirty && !outcome.HasOtherChanges && await formatter.SaveAsync(path, trace, CancellationToken.None).ConfigureAwait(false);
                     outcome = outcome with { LeftUnsaved = !saved };
                 }
             }
@@ -171,7 +171,7 @@ public sealed class BulkFormatter
             return result.Status switch
             {
                 FileFormatStatus.Unchanged => FormatOutcome.Unchanged,
-                FileFormatStatus.Formatted => FormatOutcome.Formatted(result.Edits.Count),
+                FileFormatStatus.Formatted => FormatOutcome.Formatted(result.Edits.Count) with { Diagnostics = result.Diagnostics },
                 _ => FormatOutcome.Failed(result.Diagnostics)
             };
         }

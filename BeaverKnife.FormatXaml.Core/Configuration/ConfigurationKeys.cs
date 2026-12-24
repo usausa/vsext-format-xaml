@@ -68,6 +68,12 @@ public static class ConfigurationKeys
 
     public const string CollapseEmptyElements = "collapseEmptyElements";
 
+    public const string SortGridChildren = "sortGridChildren";
+
+    public const string SortSetters = "sortSetters";
+
+    public const string VisualStatesBeforeContent = "visualStatesBeforeContent";
+
     public const string FormatMarkupExtensions = "formatMarkupExtensions";
 
     public const string WrapMarkupExtensions = "wrapMarkupExtensions";
@@ -115,6 +121,9 @@ public static class ConfigurationKeys
         ClosingBracketOnNewLine,
         SpaceBeforeClosingSlash,
         CollapseEmptyElements,
+        SortGridChildren,
+        SortSetters,
+        VisualStatesBeforeContent,
         FormatMarkupExtensions,
         WrapMarkupExtensions,
         NoWrapMarkupExtensions,

@@ -2,6 +2,7 @@ namespace BeaverKnife.FormatXaml.Core.Configuration;
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 
@@ -53,10 +54,11 @@ internal static class ConfigurationFileReader
         {
             return Parse(content, path, diagnostics);
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
-            var line = ex.LineNumber is { } number ? (int)number + 1 : (int?)null;
-            diagnostics.Add(CreateError(DiagnosticCodes.InvalidConfiguration, "The configuration file is not valid JSON.", path, line));
+            var line = ex is JsonException { LineNumber: { } number } ? (int)number + 1 : (int?)null;
+            var message = Utf8.IsValid(content) ? "The configuration file is not valid JSON." : "The configuration file is not UTF-8.";
+            diagnostics.Add(CreateError(DiagnosticCodes.InvalidConfiguration, message, path, line));
             return [];
         }
     }
@@ -125,7 +127,7 @@ internal static class ConfigurationFileReader
                     }
                 }
 
-                return new ConfigurationEntry(key, valid ? JsonTokenType.StartArray : JsonTokenType.None, FormatList(items), valid ? items : null, line);
+                return valid ? new ConfigurationEntry(key, JsonTokenType.StartArray, FormatList(items), items, line) : new ConfigurationEntry(key, JsonTokenType.None, "[...]", null, line);
             default:
                 reader.Skip();
                 return new ConfigurationEntry(key, JsonTokenType.None, "{...}", null, line);

@@ -1,0 +1,72 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Sample.OrderPage">
+    <ContentPage.Resources>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Grid.Row" Value="1" />
+            <Setter Property="Margin" Value="8" />
+            <!-- Android needs a larger padding -->
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Stroke" Value="Gray" /> <!-- same as the title -->
+            <Setter Property="Opacity" Value="0.9" />
+            <Setter Property="Shadow">
+                <Shadow Brush="Black" Opacity="0.2" />
+            </Setter>
+        </Style>
+        <Style x:Key="Action" TargetType="Button">
+            <Setter Property="WidthRequest" Value="120" />
+            <Setter Property="HeightRequest" Value="40" />
+
+            <!-- Colors -->
+            <Setter Property="TextColor" Value="White" />
+            <Setter Property="BackgroundColor" Value="Green" />
+            <Setter Property="Opacity" Value="0.9" />
+            <Style.Triggers>
+                <Trigger TargetType="Button"
+                         Property="IsPressed"
+                         Value="True">
+                    <Setter TargetName="Icon" Property="Margin" Value="2" />
+                    <Setter TargetName="Icon" Property="Opacity" Value="0.5" />
+                    <Setter Property="Margin" Value="2" />
+                    <Setter Property="Opacity" Value="0.5" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="Disabled">
+                    <VisualState.Setters>
+                        <Setter Property="BackgroundColor" Value="Gray" />
+                        <Setter Property="Opacity" Value="0.5" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <!-- Header -->
+        <Label Text="Order" />
+
+        <!-- Buttons -->
+        <Grid Grid.Row="1"
+              ColumnDefinitions="*,*,*"
+              RowDefinitions="*,*">
+            <Button Grid.Row="1" Grid.Column="1"
+                    Text="Two" />
+            <Button Grid.Row="1" Grid.Column="2"
+                    Text="Three" />
+            <!-- First row -->
+            <Label Text="Title" />
+            <Label Grid.Column="1" Text="Sub title" />
+            <Label Grid.Column="2" Text="Help" />
+        </Grid>
+        <Button Grid.Row="2" Text="Save" /> <!-- always visible -->
+
+        <BoxView Grid.RowSpan="3"
+                 Color="Black"
+                 IsVisible="{Binding IsBusy}" />
+        <ActivityIndicator Grid.Row="1" IsRunning="{Binding IsBusy}" />
+    </Grid>
+</ContentPage>

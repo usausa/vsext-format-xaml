@@ -16,6 +16,8 @@ internal static class TagLayout
 
     private const string SpacedEmptyElementClose = " />";
 
+    private const string StringElement = "String";
+
     public static List<TextEdit> CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, CancellationToken cancellationToken)
     {
         var edits = new List<TextEdit>();
@@ -95,7 +97,7 @@ internal static class TagLayout
             next++;
         }
 
-        return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) ? tokens[next].Range.End : -1;
+        return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) && !XamlNames.GetLocalName(source, tokens[index].Name).SequenceEqual(StringElement) ? tokens[next].Range.End : -1;
     }
 
     private static void AddEdits(string source, in XamlToken token, int collapseEnd, RootElementWrap rootWrap, LayoutContext context, List<TextEdit> edits)
@@ -158,6 +160,7 @@ internal static class TagLayout
                     var prefix = breakBefore ? continuation : context.InternAlignment(linePrefix, tagStart);
                     value = formatter!.FormatWrapped(source, attribute, prefix.AsSpan(context.LineBreak.Length), context.LineBreak);
                     text = GetAttributeText(source, attribute, value, context);
+                    wrapped = true;
                 }
 
                 if (breakBefore)
@@ -293,12 +296,14 @@ internal static class TagLayout
         }
 
         var order = context.Order;
-        var byName = context.Options.SortAttributesByName;
+        var keys = context.SortKeys;
+        var byName = (ranks is not null) && context.Options.SortAttributesByName;
         var changed = false;
         for (var i = 0; i < attributes.Length; i++)
         {
+            keys[i] = new AttributeSortKey(firstLineRanks?[i] ?? 0, ranks?[i] ?? default);
             var j = i;
-            while ((j > 0) && (Compare(source, attributes, ranks, firstLineRanks, order[j - 1], i, byName) > 0))
+            while ((j > 0) && (Compare(source, attributes, keys, order[j - 1], i, byName) > 0))
             {
                 order[j] = order[j - 1];
                 j--;
@@ -311,20 +316,9 @@ internal static class TagLayout
         return changed;
     }
 
-    private static int Compare(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeRank[]? ranks, int[]? firstLineRanks, int x, int y, bool byName)
+    private static int Compare(string source, ReadOnlySpan<XamlAttributeToken> attributes, AttributeSortKey[] keys, int x, int y, bool byName)
     {
-        var result = firstLineRanks is not null ? firstLineRanks[x].CompareTo(firstLineRanks[y]) : 0;
-        if ((result != 0) || (ranks is null))
-        {
-            return result;
-        }
-
-        result = ranks[x].Group.CompareTo(ranks[y].Group);
-        if (result == 0)
-        {
-            result = ranks[x].Priority.CompareTo(ranks[y].Priority);
-        }
-
+        var result = keys[x].CompareTo(keys[y]);
         if ((result == 0) && byName)
         {
             result = source.AsSpan(attributes[x].Name.Offset, attributes[x].Name.Length).SequenceCompareTo(source.AsSpan(attributes[y].Name.Offset, attributes[y].Name.Length));
@@ -580,6 +574,8 @@ internal static class TagLayout
 
         public int[] FirstLineRanks { get; private set; } = [];
 
+        public AttributeSortKey[] SortKeys { get; private set; } = [];
+
         public int[] Order { get; private set; } = [];
 
         public FormattedValue[] Values { get; private set; } = [];
@@ -590,6 +586,7 @@ internal static class TagLayout
             {
                 Ranks = new AttributeRank[length];
                 FirstLineRanks = new int[length];
+                SortKeys = new AttributeSortKey[length];
                 Order = new int[length];
                 Values = new FormattedValue[length];
             }

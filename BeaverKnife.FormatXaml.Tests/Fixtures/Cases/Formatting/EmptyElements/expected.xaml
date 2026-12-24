@@ -2,6 +2,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="Sample.EmptyElementsPage"
 >
+    <ContentPage.Resources>
+        <x:String x:Key="Empty"></x:String>
+        <x:String x:Key="Space"> </x:String>
+        <Color x:Key="None" />
+    </ContentPage.Resources>
     <Grid RowDefinitions="Auto,*"
           ColumnDefinitions="*,*"
           Padding="8"

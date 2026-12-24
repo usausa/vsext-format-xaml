@@ -6,6 +6,7 @@ using System.Text.Json;
 using BeaverKnife.FormatXaml.Core.Configuration;
 using BeaverKnife.FormatXaml.Core.Diagnostics;
 using BeaverKnife.FormatXaml.Core.Formatting;
+using BeaverKnife.FormatXaml.Core.Options;
 
 internal static class XamlStylerMigrator
 {
@@ -45,11 +46,12 @@ internal static class XamlStylerMigrator
 
     private const string SameBehavior = "Same as this tool.";
     private const string VisualStudioSetting = "Uses the Visual Studio setting.";
-    private const string ChildrenNotReordered = "Child elements are not reordered.";
+    private const string NoGroups = "There are no attribute groups.";
     private const string ValuesNotParsed = "Values that cannot be parsed are not changed.";
 
     private const string BindExtension = "x:Bind";
     private const int CommaSeparator = 2;
+    private const int LastPosition = 2;
 
     private static readonly string[] RootElementWraps = ["default", "always", "never"];
 
@@ -153,6 +155,7 @@ internal static class XamlStylerMigrator
         ConvertLayout(context);
         ConvertGroupSettings(context, groups);
         ConvertFirstLineAttributes(context, exceeded ? null : AttributeGroupMatcher.Create(groups.Groups));
+        ConvertChildren(context, groups.Groups.Count > 0);
         ConvertOthers(context);
         context.Items.Sort(static (x, y) => GetIndex(x.Key).CompareTo(GetIndex(y.Key)));
         context.AddBehavior(
@@ -183,7 +186,7 @@ internal static class XamlStylerMigrator
         var indentSize = (int)context[IndentSize].Value!;
         if (indentSize > 0)
         {
-            context.Add(IndentSize, MigrationStatus.Converted, null, (ConfigurationKeys.IndentSize, indentSize));
+            context.Add(IndentSize, MigrationStatus.Converted, null, (ConfigurationKeys.IndentSize, Math.Min(indentSize, FormatterOptions.MaxSpaceCount)));
         }
         else
         {
@@ -276,21 +279,11 @@ internal static class XamlStylerMigrator
     private static void ConvertGroupSettings(Context context, GroupConversion groups)
     {
         var hasGroups = groups.Groups.Count > 0;
-        var messages = new List<string>();
-        if (groups.Skipped.Count > 0)
-        {
-            messages.Add("Invalid patterns were skipped: " + String.Join(", ", groups.Skipped) + ".");
-        }
-
-        if (groups.PrefixWildcards.Count > 0)
-        {
-            messages.Add("XAML Styler also matches prefixed names with: " + String.Join(", ", groups.PrefixWildcards) + ".");
-        }
-
+        var message = GetMessage(groups);
         context.Add(
             AttributeOrderingRuleGroups,
-            messages.Count == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
-            messages.Count == 0 ? null : String.Join(" ", messages),
+            message is null ? MigrationStatus.Converted : MigrationStatus.Approximate,
+            message,
             (ConfigurationKeys.AttributeGroups, groups.Groups));
 
         context.Add(SeparateByGroups, MigrationStatus.Converted, null, (ConfigurationKeys.SeparateAttributeGroups, (bool)context[SeparateByGroups].Value!));
@@ -303,7 +296,7 @@ internal static class XamlStylerMigrator
         var value = (bool)context[name].Value!;
         if (value && !hasGroups)
         {
-            context.Add(name, MigrationStatus.Approximate, "There are no attribute groups.", (key, false));
+            context.Add(name, MigrationStatus.Approximate, NoGroups, (key, false));
         }
         else
         {
@@ -350,16 +343,51 @@ internal static class XamlStylerMigrator
     private static bool IsAttributeName(string name) =>
         AttributeGroupMatcher.IsSinglePattern(name) && !name.AsSpan().ContainsAny('*', '?');
 
+    private static void ConvertChildren(Context context, bool hasGroups)
+    {
+        var position = (int)context[ReorderVsm].Value!;
+        if (position == LastPosition)
+        {
+            context.Add(ReorderVsm, MigrationStatus.Unsupported, "Visual states are not moved after the content.");
+        }
+        else
+        {
+            context.Add(
+                ReorderVsm,
+                position == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
+                position == 0 ? null : "Visual states are put after all property elements before the content, and the other elements are not moved.",
+                (ConfigurationKeys.VisualStatesBeforeContent, position != 0));
+        }
+
+        var sortGridChildren = (bool)context[ReorderGridChildren].Value!;
+        context.Add(
+            ReorderGridChildren,
+            sortGridChildren ? MigrationStatus.Approximate : MigrationStatus.Converted,
+            sortGridChildren ? "Overlapping elements, and elements that share a row or column with a spanning element, keep their order." : null,
+            (ConfigurationKeys.SortGridChildren, sortGridChildren));
+
+        var sortSetters = (int)context[ReorderSetters].Value! != 0;
+        if (sortSetters && !hasGroups)
+        {
+            context.Add(ReorderSetters, MigrationStatus.Approximate, NoGroups, (ConfigurationKeys.SortSetters, false));
+        }
+        else
+        {
+            context.Add(
+                ReorderSetters,
+                sortSetters ? MigrationStatus.Approximate : MigrationStatus.Converted,
+                sortSetters ? "Setters are sorted in the order of attributeGroups, not by name or TargetName." : null,
+                (ConfigurationKeys.SortSetters, sortSetters));
+        }
+    }
+
     private static void ConvertOthers(Context context)
     {
         AddUnsupportedIf(context, RemoveDesignTimeReferences, "Design-time references are not removed.");
-        AddUnsupportedUnlessFirst(context, ReorderVsm, ChildrenNotReordered);
-        AddUnsupportedIf(context, ReorderGridChildren, ChildrenNotReordered);
-        AddUnsupportedIf(context, ReorderCanvasChildren, ChildrenNotReordered);
-        AddUnsupportedUnlessFirst(context, ReorderSetters, ChildrenNotReordered);
+        AddUnsupportedIf(context, ReorderCanvasChildren, "Child elements of Canvas are not reordered.");
         ConvertMarkupExtensions(context);
         ConvertThickness(context);
-        context.Add(CommentPadding, MigrationStatus.Approximate, "The padding of multi-line comments and #region comments is not changed.", (ConfigurationKeys.CommentPadding, Math.Max(0, (int)context[CommentPadding].Value!)));
+        context.Add(CommentPadding, MigrationStatus.Approximate, "The padding of multi-line comments and #region comments is not changed.", (ConfigurationKeys.CommentPadding, Math.Clamp((int)context[CommentPadding].Value!, 0, FormatterOptions.MaxSpaceCount)));
         context.Add(FormatOnSave, MigrationStatus.Ignored, "Set 'Format on save' in the Visual Studio extension.");
         context.Add(SaveAndCloseOnFormat, MigrationStatus.Ignored, "Not used by this tool.");
         AddUnsupportedIf(context, IgnoreDesignTimeReferencePrefix, "Prefixes are not ignored when matching attribute groups.");
@@ -403,14 +431,13 @@ internal static class XamlStylerMigrator
         }
 
         context.Add(ThicknessSeparator, MigrationStatus.Approximate, "Separators are not converted, and only spaces around commas are removed.");
-        var names = SplitList((string)context[ThicknessAttributes].Value!);
-        var valid = names.Where(IsAttributeName).Distinct(StringComparer.Ordinal).Take(AttributeGroupMatcher.MaxGroups).ToList();
-        var skipped = names.Where(static x => !IsAttributeName(x)).ToList();
+        var patterns = ConvertGroups(SplitList((string)context[ThicknessAttributes].Value!));
+        var message = GetMessage(patterns);
         context.Add(
             ThicknessAttributes,
-            skipped.Count == 0 ? MigrationStatus.Converted : MigrationStatus.Approximate,
-            skipped.Count == 0 ? null : "Invalid names were skipped: " + String.Join(", ", skipped) + ".",
-            (ConfigurationKeys.ThicknessAttributes, valid));
+            message is null ? MigrationStatus.Converted : MigrationStatus.Approximate,
+            message,
+            (ConfigurationKeys.ThicknessAttributes, patterns.Groups.Distinct(StringComparer.Ordinal).Take(AttributeGroupMatcher.MaxGroups).ToList()));
     }
 
     private static void AddUnsupportedIf(Context context, string name, string message)
@@ -469,6 +496,22 @@ internal static class XamlStylerMigrator
         return new GroupConversion(groups, skipped, wildcards);
     }
 
+    private static string? GetMessage(GroupConversion groups)
+    {
+        var messages = new List<string>();
+        if (groups.Skipped.Count > 0)
+        {
+            messages.Add("Invalid patterns were skipped: " + String.Join(", ", groups.Skipped) + ".");
+        }
+
+        if (groups.PrefixWildcards.Count > 0)
+        {
+            messages.Add("XAML Styler also matches prefixed names with: " + String.Join(", ", groups.PrefixWildcards) + ".");
+        }
+
+        return messages.Count == 0 ? null : String.Join(" ", messages);
+    }
+
     private static bool MayMatchPrefix(string pattern)
     {
         if (pattern.Contains(':', StringComparison.Ordinal))
@@ -486,6 +529,19 @@ internal static class XamlStylerMigrator
         value.Split(',').Select(static x => x.Trim()).Where(static x => x.Length > 0).ToList();
 
     private static bool TryParse(Setting setting, JsonElement element, out object? value)
+    {
+        try
+        {
+            return TryRead(setting, element, out value);
+        }
+        catch (InvalidOperationException)
+        {
+            value = null;
+            return false;
+        }
+    }
+
+    private static bool TryRead(Setting setting, JsonElement element, out object? value)
     {
         value = null;
         switch (setting.Kind)

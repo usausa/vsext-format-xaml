@@ -10,6 +10,8 @@ public sealed record FormatOutcome(FormatOutcomeKind Kind, int EditCount, string
 
     public static FormatOutcome TextMismatch { get; } = Failed(DiagnosticCodes.Conflict, "Visual Studio did not return the current text. Reopen the solution or restart Visual Studio to format this file.");
 
+    public bool HasOtherChanges { get; init; }
+
     public bool LeftUnsaved { get; init; }
 
     public ITextDocumentSnapshot? Document { get; init; }

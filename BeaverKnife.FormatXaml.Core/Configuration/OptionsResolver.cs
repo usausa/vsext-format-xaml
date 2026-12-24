@@ -112,6 +112,9 @@ public static class OptionsResolver
         [ConfigurationKeys.ClosingBracketOnNewLine] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.SpaceBeforeClosingSlash] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.CollapseEmptyElements] = [JsonTokenType.String],
+        [ConfigurationKeys.SortGridChildren] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.SortSetters] = [JsonTokenType.True, JsonTokenType.False],
+        [ConfigurationKeys.VisualStatesBeforeContent] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.FormatMarkupExtensions] = [JsonTokenType.True, JsonTokenType.False],
         [ConfigurationKeys.WrapMarkupExtensions] = [JsonTokenType.String],
         [ConfigurationKeys.NoWrapMarkupExtensions] = [JsonTokenType.StartArray],
@@ -131,12 +134,8 @@ public static class OptionsResolver
         var lists = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
 
         var configurationPath = ConfigurationFileReader.Find(fullPath);
-        if (configurationPath is not null)
-        {
-            ApplyFile(configurationPath, values, exclude, lists, diagnostics);
-        }
-
-        var options = CreateOptions(values, lists, diagnostics);
+        var keys = configurationPath is null ? [] : ApplyFile(configurationPath, values, exclude, lists, diagnostics);
+        var options = CreateOptions(values, lists, keys, diagnostics);
         var resolved = ConfigurationKeys.All.Append(ConfigurationKeys.Exclude).Select(x => values[x]).ToList();
         return new ResolvedConfiguration(diagnostics.Count == 0 ? options : null, resolved, OrderByLine(diagnostics))
         {
@@ -182,6 +181,9 @@ public static class OptionsResolver
             (ConfigurationKeys.ClosingBracketOnNewLine, GetName(Booleans, options.ClosingBracketOnNewLine)),
             (ConfigurationKeys.SpaceBeforeClosingSlash, GetName(Booleans, options.SpaceBeforeClosingSlash)),
             (ConfigurationKeys.CollapseEmptyElements, GetName(CollapseModes, options.CollapseEmptyElements)),
+            (ConfigurationKeys.SortGridChildren, GetName(Booleans, options.SortGridChildren)),
+            (ConfigurationKeys.SortSetters, GetName(Booleans, options.SortSetters)),
+            (ConfigurationKeys.VisualStatesBeforeContent, GetName(Booleans, options.VisualStatesBeforeContent)),
             (ConfigurationKeys.FormatMarkupExtensions, GetName(Booleans, options.FormatMarkupExtensions)),
             (ConfigurationKeys.WrapMarkupExtensions, GetName(MarkupExtensionWraps, options.WrapMarkupExtensions)),
             (ConfigurationKeys.NoWrapMarkupExtensions, ConfigurationFileReader.FormatList(options.NoWrapMarkupExtensions)),
@@ -230,7 +232,7 @@ public static class OptionsResolver
         _ => OptionValueKind.Text
     };
 
-    private static void ApplyFile(string path, Dictionary<string, ResolvedValue> values, List<GlobPattern> exclude, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
+    private static HashSet<string> ApplyFile(string path, Dictionary<string, ResolvedValue> values, List<GlobPattern> exclude, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
     {
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in ConfigurationFileReader.Read(path, diagnostics))
@@ -293,6 +295,8 @@ public static class OptionsResolver
 
             values[entry.Key] = CreateFileValue(entry, path);
         }
+
+        return keys;
     }
 
     private static bool ValidateList(ConfigurationEntry entry, IReadOnlyList<string> items, string path, List<Diagnostic> diagnostics)
@@ -354,17 +358,23 @@ public static class OptionsResolver
         return true;
     }
 
-    private static FormatterOptions CreateOptions(Dictionary<string, ResolvedValue> values, Dictionary<string, IReadOnlyList<string>> lists, List<Diagnostic> diagnostics)
+    private static FormatterOptions CreateOptions(Dictionary<string, ResolvedValue> values, Dictionary<string, IReadOnlyList<string>> lists, HashSet<string> keys, List<Diagnostic> diagnostics)
     {
+        bool IsRejected(string key) => keys.Contains(key) && (values[key].Origin == OptionOrigin.Default);
+
         var defaults = FormatterOptions.Default;
 
         var indentSizeValue = values[ConfigurationKeys.IndentSize];
-        var indentSize = ParseNumber(indentSizeValue, 1, defaults.IndentSize, diagnostics);
+        var indentSize = ParseNumber(indentSizeValue, 1, defaults.IndentSize, diagnostics, FormatterOptions.MaxSpaceCount);
 
         var tabWidthValue = values[ConfigurationKeys.TabWidth];
-        var tabWidth = (tabWidthValue.Origin == OptionOrigin.Default) && (indentSizeValue.Origin != OptionOrigin.Default)
-            ? indentSize
-            : ParseNumber(tabWidthValue, 1, defaults.TabWidth, diagnostics);
+        if ((tabWidthValue.Origin == OptionOrigin.Default) && (indentSizeValue.Origin != OptionOrigin.Default))
+        {
+            tabWidthValue = tabWidthValue with { Value = FormatNumber(indentSize) };
+            values[ConfigurationKeys.TabWidth] = tabWidthValue;
+        }
+
+        var tabWidth = ParseNumber(tabWidthValue, 1, defaults.TabWidth, diagnostics, FormatterOptions.MaxSpaceCount);
 
         var perLineValue = values[ConfigurationKeys.MaxAttributesPerLine];
         var maxAttributesPerLine = perLineValue.Value == Null
@@ -378,7 +388,7 @@ public static class OptionsResolver
 
         var wrapLongValue = values[ConfigurationKeys.WrapLongElements];
         var wrapLong = ParseName(wrapLongValue, Booleans, defaults.WrapLongElements, diagnostics);
-        if (wrapLong && (maxLineLength is null))
+        if (wrapLong && (maxLineLength is null) && !IsRejected(ConfigurationKeys.MaxLineLength))
         {
             diagnostics.Add(CreateRequired(ConfigurationKeys.MaxLineLength, wrapLongValue));
         }
@@ -391,25 +401,32 @@ public static class OptionsResolver
         var commentPaddingValue = values[ConfigurationKeys.CommentPadding];
         var commentPadding = commentPaddingValue.Value == Null
             ? (int?)null
-            : ParseNumber(commentPaddingValue, 0, 0, diagnostics);
+            : ParseNumber(commentPaddingValue, 0, 0, diagnostics, FormatterOptions.MaxSpaceCount);
 
         var groups = lists.GetValueOrDefault(ConfigurationKeys.AttributeGroups) ?? [];
         var sortValue = values[ConfigurationKeys.SortAttributes];
         var sort = ParseName(sortValue, Booleans, defaults.SortAttributes, diagnostics);
-        if (sort && (groups.Count == 0))
+        if (sort && (groups.Count == 0) && !IsRejected(ConfigurationKeys.AttributeGroups))
         {
             diagnostics.Add(CreateRequired(ConfigurationKeys.AttributeGroups, sortValue));
+        }
+
+        var sortSettersValue = values[ConfigurationKeys.SortSetters];
+        var sortSetters = ParseName(sortSettersValue, Booleans, defaults.SortSetters, diagnostics);
+        if (sortSetters && (groups.Count == 0) && !IsRejected(ConfigurationKeys.AttributeGroups))
+        {
+            diagnostics.Add(CreateRequired(ConfigurationKeys.AttributeGroups, sortSettersValue));
         }
 
         var formatMarkupExtensions = ParseName(values[ConfigurationKeys.FormatMarkupExtensions], Booleans, defaults.FormatMarkupExtensions, diagnostics);
         var wrapMarkupExtensionsValue = values[ConfigurationKeys.WrapMarkupExtensions];
         var wrapMarkupExtensions = ParseName(wrapMarkupExtensionsValue, MarkupExtensionWraps, defaults.WrapMarkupExtensions, diagnostics);
-        if ((wrapMarkupExtensions != MarkupExtensionWrap.None) && !formatMarkupExtensions)
+        if ((wrapMarkupExtensions != MarkupExtensionWrap.None) && !formatMarkupExtensions && !IsRejected(ConfigurationKeys.FormatMarkupExtensions))
         {
             diagnostics.Add(CreateRequiredTrue(ConfigurationKeys.FormatMarkupExtensions, wrapMarkupExtensionsValue));
         }
 
-        if ((wrapMarkupExtensions == MarkupExtensionWrap.LongLines) && (maxLineLength is null))
+        if ((wrapMarkupExtensions == MarkupExtensionWrap.LongLines) && (maxLineLength is null) && !IsRejected(ConfigurationKeys.MaxLineLength))
         {
             diagnostics.Add(CreateRequired(ConfigurationKeys.MaxLineLength, wrapMarkupExtensionsValue));
         }
@@ -441,6 +458,9 @@ public static class OptionsResolver
             ClosingBracketOnNewLine = ParseName(values[ConfigurationKeys.ClosingBracketOnNewLine], Booleans, defaults.ClosingBracketOnNewLine, diagnostics),
             SpaceBeforeClosingSlash = ParseName(values[ConfigurationKeys.SpaceBeforeClosingSlash], Booleans, defaults.SpaceBeforeClosingSlash, diagnostics),
             CollapseEmptyElements = ParseName(values[ConfigurationKeys.CollapseEmptyElements], CollapseModes, defaults.CollapseEmptyElements, diagnostics),
+            SortGridChildren = ParseName(values[ConfigurationKeys.SortGridChildren], Booleans, defaults.SortGridChildren, diagnostics),
+            SortSetters = sortSetters,
+            VisualStatesBeforeContent = ParseName(values[ConfigurationKeys.VisualStatesBeforeContent], Booleans, defaults.VisualStatesBeforeContent, diagnostics),
             FormatMarkupExtensions = formatMarkupExtensions,
             WrapMarkupExtensions = wrapMarkupExtensions,
             NoWrapMarkupExtensions = lists.GetValueOrDefault(ConfigurationKeys.NoWrapMarkupExtensions) ?? defaults.NoWrapMarkupExtensions,
@@ -488,9 +508,9 @@ public static class OptionsResolver
         where T : struct =>
         value.Kind == OptionValueKind.Null ? null : ParseName(value, table, default(T), diagnostics);
 
-    private static int ParseNumber(ResolvedValue value, int minimum, int fallback, List<Diagnostic> diagnostics)
+    private static int ParseNumber(ResolvedValue value, int minimum, int fallback, List<Diagnostic> diagnostics, int maximum = Int32.MaxValue)
     {
-        if (Int32.TryParse(value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && (number >= minimum))
+        if (Int32.TryParse(value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && (number >= minimum) && (number <= maximum))
         {
             return number;
         }

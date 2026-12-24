@@ -48,6 +48,61 @@ public static class TextEdits
         return merged;
     }
 
+    internal static List<TextEdit> Compose(List<TextEdit> first, string text, List<TextEdit> second)
+    {
+        var composed = new List<TextEdit>(first.Count + second.Count);
+        var builder = new StringBuilder();
+        var delta = 0;
+        var i = 0;
+        var j = 0;
+        while (j < second.Count)
+        {
+            var start = second[j].Offset;
+            if ((i < first.Count) && (first[i].Offset + delta < start))
+            {
+                start = first[i].Offset + delta;
+                if (start + first[i].Replacement.Length < second[j].Offset)
+                {
+                    composed.Add(first[i]);
+                    delta += first[i].Replacement.Length - first[i].Length;
+                    i++;
+                    continue;
+                }
+            }
+
+            var offset = start - delta;
+            var position = start;
+            var end = start;
+            builder.Clear();
+            while (true)
+            {
+                if ((i < first.Count) && (first[i].Offset + delta <= end))
+                {
+                    end = Math.Max(end, first[i].Offset + delta + first[i].Replacement.Length);
+                    delta += first[i].Replacement.Length - first[i].Length;
+                    i++;
+                }
+                else if ((j < second.Count) && (second[j].Offset <= end))
+                {
+                    builder.Append(text, position, second[j].Offset - position).Append(second[j].Replacement);
+                    position = second[j].Offset + second[j].Length;
+                    end = Math.Max(end, position);
+                    j++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            builder.Append(text, position, end - position);
+            composed.Add(new TextEdit(offset, end - delta - offset, builder.ToString()));
+        }
+
+        composed.AddRange(CollectionsMarshal.AsSpan(first)[i..]);
+        return composed;
+    }
+
     internal static bool IsValid(string source, ReadOnlySpan<TextEdit> edits)
     {
         var previousOffset = -1;
