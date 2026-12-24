@@ -5,9 +5,9 @@
 
 ## What is this?
 
-XAML formatter for Visual Studio 2026 and the command line.  
+XAML formatter for Visual Studio 2026 and the command line. Supports WPF, WinUI 3, .NET MAUI and Avalonia.  
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces in tags, and empty elements in `.xaml` and `.axaml` files.  
-Text is not changed. In attribute values, only spaces are changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. In comments, only spaces are changed: multi-line comments move as a block, and the padding is changed only with `commentPadding`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and elements are reordered only with `sortGridChildren`, `sortSetters` and `visualStatesBeforeContent`.
+Text is not changed. In attribute values, only whitespace is changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. In comments, only whitespace is changed: multi-line comments move as a block, and the padding is changed only with `commentPadding`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and elements are reordered only with `sortGridChildren`, `sortSetters` and `visualStatesBeforeContent`.
 
 ```xml
 <!-- Before -->
@@ -31,7 +31,7 @@ Text is not changed. In attribute values, only spaces are changed, and only with
 For Visual Studio 2026 18.12 or later (x64 and Arm64).
 
 - Formats XAML files on save
-- `Tools > Format XAML Document` (`Ctrl+K, Ctrl+2`, also in the context menu of the XAML editor) formats the active document
+- `Tools > Format XAML Document` (`Ctrl+K, Ctrl+2`) formats the active document. It is also in the context menu of the XAML editor for WPF, WinUI and .NET MAUI
 - `Format XAML in Solution`, `Format XAML in Project` and `Format XAML in Folder` in the context menus of Solution Explorer format the `.xaml` and `.axaml` files shown under the selected item. The files are saved, except open documents that already have unsaved changes. Linked files outside the solution and project folders, and files behind symbolic links or junctions, are skipped
 - Errors are shown in the Error List, and the log in the `Format XAML` pane of the Output window
 
@@ -159,7 +159,7 @@ Comments and trailing commas are allowed.
 | `indentSize` | `4` | Indent size (1-100) |
 | `tabWidth` | `indentSize` | Tab width (1-100) |
 | `endOfLine` | `null` | `lf` or `crlf`. Converts all line breaks in the file, including attribute values, comments, CDATA and `xml:space="preserve"` elements (`null` keeps line breaks) |
-| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding of open documents |
+| `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. Files are written in this encoding, and the `encoding` of the XML declaration is changed to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The encoding of documents open in Visual Studio is not changed |
 | `insertFinalNewline` | `null` | `true`: end the file with one line break, `false`: remove whitespace at the end of the file (`null` keeps the end of the file) |
 | `indentElements` | `true` | Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth |
 | `breakElements` | `true` | Put each element on its own line when the parent contains elements and no text |
@@ -185,7 +185,7 @@ Comments and trailing commas are allowed.
 | `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
-| `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content. Types created from text (such as `String`, `Thickness` and `Color`), `x:Arguments` and elements with `xml:space` are not changed |
+| `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content. Common types created from text (such as `String`, `Thickness` and `Color`), `x:Arguments` and elements with `xml:space` are not changed |
 | `sortGridChildren` | `false` | Sort the child elements of `Grid` by `Grid.Row`, then `Grid.Column`. Elements that overlap, or that affect the sizes of the same rows or columns by spans, keep their order |
 | `sortSetters` | `false` | Sort `Setter` elements by `Property` in the order of `attributeGroups` and `firstLineAttributes`. Setters matched by the same pattern keep the written order. Setters whose values are elements are put last. Requires `attributeGroups` |
 | `visualStatesBeforeContent` | `false` | Put `VisualStateManager.VisualStateGroups` after the property elements and before the content |
@@ -229,11 +229,6 @@ To exclude whole files, use `exclude`.
 
 ## Limitations
 
-- The .NET tool reads UTF-8 (with or without BOM) and UTF-16 with BOM. Files with a DTD are not formatted.
-- Up to 16M characters per file and an element depth of 512.
-- Undeclared namespace prefixes (e.g. MAUI 11 implicit namespaces) are not reported. WPF and WinUI files are handled as generic XAML.
-- The output is not compatible with XAML Styler.
-- The Visual Studio extension does not format a document after Save As (`XAMLFORMAT301`), because Visual Studio does not return its current text. Reopen the solution to format the document.
+- Files other than UTF-8 and UTF-16 with BOM are not formatted, except documents open in Visual Studio. Files with a DTD are not formatted.
+- The Visual Studio extension does not format a document after Save As (`XAMLFORMAT301`). Reopen the solution to format it.
 - In rare cases, Visual Studio does not load the extension when it starts together with a solution, and files are not formatted on save. Run `Format XAML Document` once, or restart Visual Studio.
-- `formatMarkupExtensions`, `wrapMarkupExtensions` and `thicknessAttributes` change only whitespace that the XAML parsers of WPF, WinUI 3, .NET MAUI and Avalonia ignore.
-- Tested with Visual Studio 2026 18.12 and 18.13 (x64), WPF, WinUI 3, .NET MAUI 10.0 and 11.0, and Avalonia 12 on Windows 11, and the .NET tool on Windows 11 and Ubuntu 22.04.

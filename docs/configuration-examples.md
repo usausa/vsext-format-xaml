@@ -68,7 +68,7 @@ One indent level follows `indentStyle` and `indentSize`. `"indentSize": 2` with 
 
 ## encoding
 
-`"utf-8"`, `"utf-8-bom"`, `"utf-16le"` or `"utf-16be"`. The .NET tool writes files in this encoding, and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match.
+`"utf-8"`, `"utf-8-bom"`, `"utf-16le"` or `"utf-16be"`. Files are written in this encoding, and the `encoding` of the XML declaration is changed to `utf-8` or `utf-16` when it does not match.
 
 ```xml
 <?xml version="1.0" encoding="utf-16"?>
@@ -78,7 +78,7 @@ One indent level follows `indentStyle` and `indentSize`. `"indentSize": 2` with 
 <?xml version="1.0" encoding="utf-8"?>
 ```
 
-`null` keeps the encoding. The Visual Studio extension does not change the encoding of open documents.
+`null` keeps the encoding. The encoding of documents open in Visual Studio is not changed. `Format XAML in Solution`, `Format XAML in Project` and `Format XAML in Folder` change the encoding of files that are not open.
 
 ## insertFinalNewline
 
@@ -415,10 +415,12 @@ Matched attributes are moved in the order of the patterns, also in elements that
 
 The following elements are not changed:
 
-- Types created from text, such as `<x:String></x:String>`, `<Thickness></Thickness>` and `<Color></Color>`
+- Common types created from text, such as `<x:String></x:String>`, `<Thickness></Thickness>` and `<Color></Color>`
 - `<x:Arguments></x:Arguments>`
 - Elements with `xml:space`, and elements in `xml:space="preserve"`
 - Elements that contain comments, CDATA, processing instructions or character references
+
+Custom types and other enumerations are changed. WinUI 3 cannot build types created from text without the end tag, so use `"none"` for them.
 
 ## sortGridChildren
 
