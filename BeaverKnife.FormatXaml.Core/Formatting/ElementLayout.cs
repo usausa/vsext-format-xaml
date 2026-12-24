@@ -21,9 +21,9 @@ internal sealed class ElementLayout
 
     private readonly int trimDepth;
 
-    private readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>>? inlineElements;
+    private readonly InlineElementSet? inlineElements;
 
-    private readonly bool[]? hasText;
+    private readonly ElementContent[]? contents;
 
     private readonly List<string> indents = [string.Empty];
 
@@ -33,13 +33,13 @@ internal sealed class ElementLayout
 
     private readonly StringBuilder builder = new();
 
-    private ElementLayout(string source, FormatterOptions options, string lineBreak, string indentUnit, bool[]? hasText)
+    private ElementLayout(string source, FormatterOptions options, string lineBreak, string indentUnit, ElementContent[]? contents)
     {
         this.source = source;
         this.options = options;
         this.lineBreak = lineBreak;
         this.indentUnit = indentUnit;
-        this.hasText = hasText;
+        this.contents = contents;
         maxLineBreaks = options.MaxBlankLines is { } maxBlankLines and < Int32.MaxValue ? maxBlankLines + 1 : Int32.MaxValue;
         trimDepth = options.TrimBlankLines switch
         {
@@ -47,7 +47,7 @@ internal sealed class ElementLayout
             TrimBlankLines.Nested => 2,
             _ => Int32.MaxValue
         };
-        inlineElements = options.BreakElements && (options.InlineElements.Count > 0) ? new HashSet<string>(options.InlineElements, StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>() : null;
+        inlineElements = options.BreakElements && (options.InlineElements.Count > 0) ? new InlineElementSet(options.InlineElements) : null;
     }
 
     public static ElementLayout? Create(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, string indentUnit, CancellationToken cancellationToken)
@@ -57,8 +57,8 @@ internal sealed class ElementLayout
             return null;
         }
 
-        var hasText = options.BreakElements ? FindTextContent(source, tokens, cancellationToken) : null;
-        return new ElementLayout(source, options, lineBreak, indentUnit, hasText);
+        var contents = options.BreakElements ? FindContents(source, tokens, cancellationToken) : null;
+        return new ElementLayout(source, options, lineBreak, indentUnit, contents);
     }
 
     public void AddEdits(ReadOnlySpan<XamlToken> tokens, int index, List<TextEdit> edits)
@@ -74,7 +74,7 @@ internal sealed class ElementLayout
         if ((token.Kind == XamlTokenKind.StartTag) && !token.IsEmptyElement)
         {
             var isInline = (elements.Count > 0) && elements.Peek().IsInline;
-            elements.Push(new Element(index, isInline || IsInlineElement(in token)));
+            elements.Push(new Element(index, isInline || (inlineElements?.Contains(source, token.Name) ?? false), XamlNames.IsString(XamlNames.GetLocalName(source, token.Name))));
         }
         else if (token.Kind == XamlTokenKind.EndTag)
         {
@@ -82,10 +82,10 @@ internal sealed class ElementLayout
         }
     }
 
-    private static bool[] FindTextContent(string source, ReadOnlySpan<XamlToken> tokens, CancellationToken cancellationToken)
+    private static ElementContent[] FindContents(string source, ReadOnlySpan<XamlToken> tokens, CancellationToken cancellationToken)
     {
-        var result = new bool[tokens.Length];
-        var stack = new Stack<int>();
+        var result = new ElementContent[tokens.Length];
+        var parents = new Stack<int>();
         for (var i = 0; i < tokens.Length; i++)
         {
             if ((i % CancellationInterval) == 0)
@@ -94,22 +94,46 @@ internal sealed class ElementLayout
             }
 
             ref readonly var token = ref tokens[i];
-            switch (token.Kind)
+            if (token.Kind == XamlTokenKind.EndTag)
             {
-                case XamlTokenKind.StartTag when !token.IsEmptyElement:
-                    stack.Push(i);
-                    break;
-                case XamlTokenKind.EndTag:
-                    stack.Pop();
-                    break;
-                case XamlTokenKind.Text when (stack.Count > 0) && !IsWhitespace(source, token.Range):
-                case XamlTokenKind.CData when stack.Count > 0:
-                    result[stack.Peek()] = true;
-                    break;
+                parents.Pop();
+                continue;
+            }
+
+            if (parents.TryPeek(out var parent))
+            {
+                result[parent] |= GetContent(source, tokens, i);
+            }
+
+            if ((token.Kind == XamlTokenKind.StartTag) && !token.IsEmptyElement)
+            {
+                parents.Push(i);
             }
         }
 
         return result;
+    }
+
+    private static ElementContent GetContent(string source, ReadOnlySpan<XamlToken> tokens, int index) =>
+        tokens[index].Kind switch
+        {
+            XamlTokenKind.StartTag => IsTrimmedString(source, tokens, index) ? ElementContent.Text : ElementContent.Breakable,
+            XamlTokenKind.Text => IsWhitespace(source, tokens[index].Range) ? ElementContent.Breakable : ElementContent.Text,
+            XamlTokenKind.CData => ElementContent.Text,
+            _ => ElementContent.None
+        };
+
+    private static bool IsTrimmedString(string source, ReadOnlySpan<XamlToken> tokens, int index)
+    {
+        ref readonly var token = ref tokens[index];
+        if (token.IsEmptyElement || !token.Attributes.IsEmpty || !XamlNames.IsString(XamlNames.GetLocalName(source, token.Name)))
+        {
+            return false;
+        }
+
+        ref readonly var content = ref tokens[index + 1];
+        var start = source[content.Range.Offset];
+        return content.Kind == XamlTokenKind.Text ? XmlWhitespace.IsWhitespace(start) || (start == '&') : content.Kind != XamlTokenKind.EndTag;
     }
 
     internal static bool IsWhitespace(string source, TextRange range) =>
@@ -139,7 +163,7 @@ internal sealed class ElementLayout
         }
 
         Element? parent = elements.Count > 0 ? elements.Peek() : null;
-        if (token.IsExcluded || ((parent is { } preservedParent) && tokens[preservedParent.Index].IsPreserved))
+        if (token.IsExcluded || ((parent is { } fixedParent) && (fixedParent.IsString || tokens[fixedParent.Index].IsPreserved)))
         {
             return;
         }
@@ -240,7 +264,7 @@ internal sealed class ElementLayout
             return false;
         }
 
-        if ((parent is { } element) && (element.IsInline || hasText![element.Index]))
+        if ((parent is { } element) && (element.IsInline || (contents![element.Index] != ElementContent.Breakable)))
         {
             return false;
         }
@@ -248,9 +272,6 @@ internal sealed class ElementLayout
         return !((token.Kind == XamlTokenKind.Comment) &&
                  ((previous.Kind == XamlTokenKind.EndTag) || ((previous.Kind == XamlTokenKind.StartTag) && previous.IsEmptyElement)));
     }
-
-    private bool IsInlineElement(in XamlToken token) =>
-        inlineElements?.Contains(source.AsSpan(token.Name.Offset, token.Name.Length)) ?? false;
 
     private string GetIndent(int depth)
     {
@@ -272,5 +293,5 @@ internal sealed class ElementLayout
         return breakIndents[depth];
     }
 
-    private readonly record struct Element(int Index, bool IsInline);
+    private readonly record struct Element(int Index, bool IsInline, bool IsString);
 }

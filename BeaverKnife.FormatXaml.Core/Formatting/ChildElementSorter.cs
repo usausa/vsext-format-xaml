@@ -240,7 +240,7 @@ internal sealed class ChildElementSorter
 
         if ((groups < 0) ||
             (children[groups].Separation == ChildSeparation.Comment) ||
-            options.InlineElements.Contains(source.Substring(tokens[index].Name.Offset, tokens[index].Name.Length)))
+            new InlineElementSet(options.InlineElements).Contains(source, tokens[index].Name))
         {
             return;
         }

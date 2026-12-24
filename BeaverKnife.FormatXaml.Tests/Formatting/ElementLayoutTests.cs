@@ -65,6 +65,10 @@ public sealed class ElementLayoutTests
     [InlineData("<A><B xml:space=\"preserve\"><C /></B><D /></A>", "<A>\n    <B xml:space=\"preserve\"><C /></B>\n    <D />\n</A>")]
     [InlineData("<?xml version=\"1.0\"?><!-- c --><A />", "<?xml version=\"1.0\"?>\n<!-- c -->\n<A />")]
     [InlineData("<A>\r\n<B /><C />\r\n</A>", "<A>\r\n    <B />\r\n    <C />\r\n</A>")]
+    [InlineData("<A><!-- c --></A>", "<A><!-- c --></A>")]
+    [InlineData("<A><B><!-- c --><?pi x?></B><C><!-- c --><D /></C></A>", "<A>\n    <B><!-- c --><?pi x?></B>\n    <C>\n        <!-- c -->\n        <D />\n    </C>\n</A>")]
+    [InlineData("<A> <!-- c --></A>", "<A>\n    <!-- c -->\n</A>")]
+    [InlineData("<A><!-- c -->\n</A>", "<A>\n    <!-- c -->\n</A>")]
     public void ElementsAreBroken(string source, string expected)
     {
         Assert.Equal(expected, Format(source, NoCollapse));
@@ -73,7 +77,33 @@ public sealed class ElementLayoutTests
     [Theory]
     [InlineData("<A>\n<B>\n\n\n      </B>\n</A>", "<A>\n    <B>\n\n\n      </B>\n</A>")]
     [InlineData("<A><B> </B></A>", "<A>\n    <B> </B>\n</A>")]
+    [InlineData("<A>\n<x:String x:Key=\"k\">\n<![CDATA[ b ]]>\n\n\n<!-- c -->\n  </x:String>\n</A>", "<A>\n    <x:String x:Key=\"k\">\n<![CDATA[ b ]]>\n\n\n<!-- c -->\n  </x:String>\n</A>")]
+    [InlineData("<String>\n\n\n<!-- c --></String>", "<String>\n\n\n<!-- c --></String>")]
+    [InlineData("<A>\n<Label>\n<![CDATA[ b ]]>\n</Label>\n</A>", "<A>\n    <Label>\n        <![CDATA[ b ]]>\n    </Label>\n</A>")]
     public void ContentWhitespaceIsKept(string source, string expected)
+    {
+        Assert.Equal(expected, Format(source, FormatterOptions.Default));
+    }
+
+    [Theory]
+    [InlineData("<A><x:String> b</x:String></A>")]
+    [InlineData("<A><x:String>\n  b</x:String></A>")]
+    [InlineData("<A><x:String>&#32;b</x:String></A>")]
+    [InlineData("<A><x:String><![CDATA[ b]]></x:String></A>")]
+    [InlineData("<A><x:String><!-- c --> b</x:String></A>")]
+    [InlineData("<A><A.P>1</A.P><String> b</String></A>")]
+    public void StringsAreNotSeparatedFromParent(string source)
+    {
+        Assert.Equal(source, Format(source, FormatterOptions.Default));
+    }
+
+    [Theory]
+    [InlineData("<A><x:String>b </x:String><x:String></x:String></A>", "<A>\n    <x:String>b </x:String>\n    <x:String></x:String>\n</A>")]
+    [InlineData("<A><x:String x:Key=\"k\"> b</x:String></A>", "<A>\n    <x:String x:Key=\"k\"> b</x:String>\n</A>")]
+    [InlineData("<A><B><x:String> b</x:String></B></A>", "<A>\n    <B><x:String> b</x:String></B>\n</A>")]
+    [InlineData("<A>\n<x:String> b</x:String>\n</A>", "<A>\n    <x:String> b</x:String>\n</A>")]
+    [InlineData("<A><StringItem> b</StringItem></A>", "<A>\n    <StringItem> b</StringItem>\n</A>")]
+    public void StringsAreBroken(string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default));
     }
@@ -92,6 +122,17 @@ public sealed class ElementLayoutTests
         Assert.Equal(
             "<A xmlns:local=\"l\">\n    <local:Text><B /><C /></local:Text>\n    <Text>\n        <B />\n    </Text>\n</A>",
             Format("<A xmlns:local=\"l\"><local:Text><B /><C /></local:Text><Text><B /></Text></A>", FormatterOptions.Default with { InlineElements = ["local:Text"] }));
+    }
+
+    [Theory]
+    [InlineData("TextBlock")]
+    [InlineData("AccessText")]
+    [InlineData("ui:TextBlock")]
+    public void InlineElementsWithoutPrefixMatchAnyPrefix(string name)
+    {
+        Assert.Equal(
+            $"<A>\n    <{name}><Run Text=\"1\" /><Run Text=\"%\" /></{name}>\n</A>",
+            Format($"<A><{name}><Run Text=\"1\" /><Run Text=\"%\" /></{name}></A>", FormatterOptions.Default));
     }
 
     [Theory]

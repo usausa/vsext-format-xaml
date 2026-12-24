@@ -15,16 +15,22 @@ public sealed class EmptyElementTests
     [InlineData("<Grid>\n</Grid>", "<Grid>\n</Grid>")]
     [InlineData("<A><B></B></A>", "<A>\n    <B />\n</A>")]
     [InlineData("<A>\n    <B></B><!-- c -->\n</A>", "<A>\n    <B /><!-- c -->\n</A>")]
-    [InlineData("<Grid><!-- c --></Grid>", "<Grid>\n    <!-- c -->\n</Grid>")]
+    [InlineData("<Grid><!-- c --></Grid>", "<Grid><!-- c --></Grid>")]
     [InlineData("<Grid><![CDATA[]]></Grid>", "<Grid><![CDATA[]]></Grid>")]
-    [InlineData("<Grid><?pi?></Grid>", "<Grid>\n    <?pi?>\n</Grid>")]
+    [InlineData("<Grid><?pi?></Grid>", "<Grid><?pi?></Grid>")]
     [InlineData("<TextBlock>A<Run></Run>B</TextBlock>", "<TextBlock>A<Run />B</TextBlock>")]
     [InlineData("<A xml:space=\"preserve\"><B></B></A>", "<A xml:space=\"preserve\"><B></B></A>")]
     [InlineData("<A xml:space=\"preserve\"></A>", "<A xml:space=\"preserve\"></A>")]
     [InlineData("<A " + CodeNamespace + "><x:Code></x:Code></A>", "<A " + CodeNamespace + ">\n    <x:Code></x:Code>\n</A>")]
     [InlineData("<x:String x:Key=\"A\"></x:String>", "<x:String x:Key=\"A\"></x:String>")]
     [InlineData("<String></String>", "<String></String>")]
+    [InlineData("<Point X=\"1\" Y=\"2\"></Point>", "<Point X=\"1\" Y=\"2\"></Point>")]
+    [InlineData("<Thickness x:Key=\"A\" ></Thickness >", "<Thickness x:Key=\"A\"></Thickness>")]
+    [InlineData("<Grid xml:space=\"default\" ></Grid >", "<Grid xml:space=\"default\"></Grid>")]
+    [InlineData("<A xml:space=\"preserve\"><B xml:space=\"default\"></B> c</A>", "<A xml:space=\"preserve\"><B xml:space=\"default\"></B> c</A>")]
+    [InlineData("<Grid xml:lang=\"ja\"></Grid>", "<Grid xml:lang=\"ja\" />")]
     [InlineData("<x:StringItem></x:StringItem>", "<x:StringItem />")]
+    [InlineData("<local:ColorConverter x:Key=\"A\"></local:ColorConverter>", "<local:ColorConverter x:Key=\"A\" />")]
     public void EmptyElementsAreCollapsed(string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default));
@@ -38,10 +44,26 @@ public sealed class EmptyElementTests
     [InlineData("<Grid>&#32;</Grid>", "<Grid>&#32;</Grid>")]
     [InlineData("<Grid> <!-- c --> </Grid>", "<Grid>\n    <!-- c -->\n</Grid>")]
     [InlineData("<A xml:space=\"preserve\"><B> </B></A>", "<A xml:space=\"preserve\"><B> </B></A>")]
-    [InlineData("<A><x:String></x:String><x:String> </x:String></A>", "<A>\n    <x:String></x:String>\n    <x:String> </x:String>\n</A>")]
+    [InlineData("<A><x:String></x:String><x:String x:Key=\"k\"> </x:String></A>", "<A>\n    <x:String></x:String>\n    <x:String x:Key=\"k\"> </x:String>\n</A>")]
+    [InlineData("<A><x:Arguments> </x:Arguments></A>", "<A>\n    <x:Arguments> </x:Arguments>\n</A>")]
+    [InlineData("<Color>\n</Color>", "<Color>\n</Color>")]
     public void WhitespaceElementsAreCollapsed(string source, string expected)
     {
         Assert.Equal(expected, Format(source, FormatterOptions.Default with { CollapseEmptyElements = CollapseEmptyElements.Whitespace }));
+    }
+
+    [Fact]
+    public void RequiredEndTagsAreKept()
+    {
+        string[] names =
+        [
+            "Arguments", "BackgroundSizing", "Boolean", "Brush", "CacheMode", "Color", "CornerRadius", "Double", "Duration", "FontFamily", "FontWeight", "GeneratorPosition",
+            "Geometry", "GridLength", "HorizontalAlignment", "IconElement", "ImageSource", "Int32", "KeyGesture", "KeyTime", "ListViewItemPresenterCheckMode", "Matrix",
+            "Matrix3D", "Point", "PropertyPath", "Rect", "RepeatBehavior", "RoutedEvent", "ScrollingIndicatorMode", "Single", "Size", "String", "Symbol", "TextTrimming",
+            "Thickness", "TimeSpan", "Transform", "Type", "Uri", "VerticalAlignment", "Visibility", "XmlLanguage"
+        ];
+
+        Assert.All(names, static x => Assert.Equal($"<p:{x}></p:{x}>", Format($"<p:{x}></p:{x}>", FormatterOptions.Default)));
     }
 
     [Theory]

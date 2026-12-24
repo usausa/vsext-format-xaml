@@ -12,6 +12,8 @@ public static class XamlScanner
 
     public const string LegacyXamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
+    internal const string XmlSpace = "xml:space";
+
     private const int CancellationInterval = 1024;
 
     private const string CommentStart = "<!--";
@@ -31,8 +33,6 @@ public static class XamlScanner
     private const string Xmlns = "xmlns";
 
     private const string XmlnsPrefix = "xmlns:";
-
-    private const string XmlSpace = "xml:space";
 
     private const string Preserve = "preserve";
 

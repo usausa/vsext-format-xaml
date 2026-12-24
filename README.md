@@ -162,8 +162,8 @@ Comments and trailing commas are allowed.
 | `encoding` | `null` | `utf-8`, `utf-8-bom`, `utf-16le` or `utf-16be`. The .NET tool writes files in this encoding and changes the `encoding` of the XML declaration to `utf-8` or `utf-16` when it does not match (`null` keeps the encoding). The Visual Studio extension does not change the encoding of open documents |
 | `insertFinalNewline` | `null` | `true`: end the file with one line break, `false`: remove whitespace at the end of the file (`null` keeps the end of the file) |
 | `indentElements` | `true` | Indent lines that start with a tag, comment, CDATA or processing instruction by the element depth |
-| `breakElements` | `true` | Put each element on its own line when the parent contains only elements, comments and whitespace |
-| `inlineElements` | `TextBlock`, `Span`, `Run` and other text elements | Element names (as written) whose content is not broken into lines |
+| `breakElements` | `true` | Put each element on its own line when the parent contains elements and no text |
+| `inlineElements` | `TextBlock`, `Span`, `Run` and other text elements | Element names whose content is not broken into lines. Names without a prefix also match elements with a prefix (`TextBlock` matches `ui:TextBlock`) |
 | `maxBlankLines` | `1` | Maximum number of consecutive blank lines between tags (`null` for unlimited) |
 | `trimBlankLines` | `none` | `none`: keep blank lines after start tags and before end tags, `nested`: remove them except next to the tags of the root element, `all`: remove all of them |
 | `wrapMode` | `attributes` | `none`: put attributes on one line, `attributes`: wrap by the number of attributes |
@@ -185,7 +185,7 @@ Comments and trailing commas are allowed.
 | `firstLineAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Matched attributes are moved to the front in this order and put on the element line of wrapped elements |
 | `closingBracketOnNewLine` | `false` | Put `>` or `/>` of wrapped elements on a new line |
 | `spaceBeforeClosingSlash` | `true` | Put a space before `/>` |
-| `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content. `String` elements (`<x:String></x:String>`) are not changed |
+| `collapseEmptyElements` | `empty` | `none`: keep end tags, `empty`: change `<Grid></Grid>` to `<Grid />`, `whitespace`: also collapse elements with whitespace-only content. Types created from text (such as `String`, `Thickness` and `Color`), `x:Arguments` and elements with `xml:space` are not changed |
 | `sortGridChildren` | `false` | Sort the child elements of `Grid` by `Grid.Row`, then `Grid.Column`. Elements that overlap, or that affect the sizes of the same rows or columns by spans, keep their order |
 | `sortSetters` | `false` | Sort `Setter` elements by `Property` in the order of `attributeGroups` and `firstLineAttributes`. Setters matched by the same pattern keep the written order. Setters whose values are elements are put last. Requires `attributeGroups` |
 | `visualStatesBeforeContent` | `false` | Put `VisualStateManager.VisualStateGroups` after the property elements and before the content |
@@ -197,7 +197,7 @@ Comments and trailing commas are allowed.
 | `indentComments` | `true` | Move the other lines of multi-line comments by the same width as `<!--`. They are not changed when one of them has too little indentation to move left |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level. `/Generated` matches only the one next to the configuration file |
 
-Whitespace in text, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding`, `indentComments`, `formatMarkupExtensions`, `thicknessAttributes` and `endOfLine` (`xml:space="preserve"` elements are changed only by `endOfLine`).
+Whitespace in text, `String` elements, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding`, `indentComments`, `formatMarkupExtensions`, `thicknessAttributes` and `endOfLine` (`xml:space="preserve"` elements are changed only by `endOfLine`).
 Whitespace-only content of an element (`<Grid> </Grid>`) is not changed unless `collapseEmptyElements` is `whitespace`. Avalonia passes it to type converters (e.g. `SolidColorBrush`), so `whitespace` can change the result.
 
 XAML sets properties in the order of attributes and setters. When the order matters, put them in one group in the required order. For example, `Slider` needs `"Minimum, Maximum, Value"` in Avalonia and `"Value, Minimum, Maximum"` in styles of .NET MAUI.

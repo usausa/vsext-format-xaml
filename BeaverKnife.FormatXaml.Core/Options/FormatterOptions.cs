@@ -9,6 +9,7 @@ public sealed record FormatterOptions
         "TextBlock",
         "RichTextBlock",
         "SelectableTextBlock",
+        "AccessText",
         "Paragraph",
         "Span",
         "Run",

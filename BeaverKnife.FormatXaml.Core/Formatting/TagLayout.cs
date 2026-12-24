@@ -16,8 +16,6 @@ internal static class TagLayout
 
     private const string SpacedEmptyElementClose = " />";
 
-    private const string StringElement = "String";
-
     public static List<TextEdit> CreateEdits(string source, ReadOnlySpan<XamlToken> tokens, FormatterOptions options, string lineBreak, CancellationToken cancellationToken)
     {
         var edits = new List<TextEdit>();
@@ -97,7 +95,7 @@ internal static class TagLayout
             next++;
         }
 
-        return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) && !XamlNames.GetLocalName(source, tokens[index].Name).SequenceEqual(StringElement) ? tokens[next].Range.End : -1;
+        return (next < tokens.Length) && (tokens[next].Kind == XamlTokenKind.EndTag) && !XamlNames.RequiresEndTag(source, in tokens[index]) ? tokens[next].Range.End : -1;
     }
 
     private static void AddEdits(string source, in XamlToken token, int collapseEnd, RootElementWrap rootWrap, LayoutContext context, List<TextEdit> edits)

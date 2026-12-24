@@ -110,11 +110,11 @@ The default settings format the following input:
 
 `"indentElements": false` keeps the indent of existing lines. Lines added by `breakElements` are indented by the element depth.
 
-Elements are not broken into lines in elements that contain text, such as `<Label>Hello<Span /></Label>`.
+Elements are not broken into lines in elements that contain text, such as `<Label>Hello<Span /></Label>`. Elements that contain only comments, such as `<Label><!-- empty --></Label>`, are not changed either.
 
 ## inlineElements
 
-Elements are not broken into lines in these elements and their descendants, because whitespace between elements is displayed as a space. `<TextBlock><Run Text="Hello" /><Bold>World</Bold></TextBlock>` is not changed. Names are compared as written, including the prefix.
+Elements are not broken into lines in these elements and their descendants, because whitespace between elements is displayed as a space. `<TextBlock><Run Text="Hello" /><Bold>World</Bold></TextBlock>` is not changed. Names without a prefix also match elements with a prefix, so `TextBlock` matches `ui:TextBlock`. Names with a prefix are compared as written.
 
 ## maxBlankLines
 
@@ -413,7 +413,12 @@ Matched attributes are moved in the order of the patterns, also in elements that
 
 `"whitespace"` also changes the second `Grid`, and `"none"` keeps end tags. Avalonia passes whitespace-only content to type converters (`<SolidColorBrush> </SolidColorBrush>` calls `SolidColorBrush.Parse(" ")`), so `"whitespace"` can change the result in Avalonia.
 
-`String` elements (`<x:String></x:String>`), elements that contain comments, CDATA, processing instructions or character references, and elements in `xml:space="preserve"` are not changed.
+The following elements are not changed:
+
+- Types created from text, such as `<x:String></x:String>`, `<Thickness></Thickness>` and `<Color></Color>`
+- `<x:Arguments></x:Arguments>`
+- Elements with `xml:space`, and elements in `xml:space="preserve"`
+- Elements that contain comments, CDATA, processing instructions or character references
 
 ## sortGridChildren
 

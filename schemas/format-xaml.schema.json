@@ -40,8 +40,8 @@
       "type": "array",
       "items": { "type": "string", "pattern": "^[^\\s:]+(:[^\\s:]+)?$" },
       "maxItems": 1024,
-      "default": [ "TextBlock", "RichTextBlock", "SelectableTextBlock", "Paragraph", "Span", "Run", "Bold", "Italic", "Underline", "Hyperlink", "InlineUIContainer", "AnchoredBlock" ],
-      "description": "Element names whose content is not broken into lines."
+      "default": [ "TextBlock", "RichTextBlock", "SelectableTextBlock", "AccessText", "Paragraph", "Span", "Run", "Bold", "Italic", "Underline", "Hyperlink", "InlineUIContainer", "AnchoredBlock" ],
+      "description": "Element names whose content is not broken into lines. Names without a prefix also match elements with a prefix."
     },
     "maxBlankLines": { "type": [ "integer", "null" ], "minimum": 0, "maximum": 2147483647, "default": 1, "description": "Maximum number of consecutive blank lines between tags. null keeps all blank lines." },
     "trimBlankLines": { "enum": [ "none", "nested", "all" ], "default": "none", "description": "Blank lines after start tags and before end tags. nested removes them except next to the tags of the root element, and all removes all of them." },
@@ -82,7 +82,7 @@
     },
     "closingBracketOnNewLine": { "type": "boolean", "default": false, "description": "Put the closing bracket of wrapped elements on a new line." },
     "spaceBeforeClosingSlash": { "type": "boolean", "default": true },
-    "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags. String elements are not changed." },
+    "collapseEmptyElements": { "enum": [ "none", "empty", "whitespace" ], "default": "empty", "description": "Collapse elements with no content (empty) or with whitespace-only content (whitespace) to empty-element tags. Types created from text (such as String, Thickness and Color), x:Arguments and elements with xml:space are not changed." },
     "sortGridChildren": { "type": "boolean", "default": false, "description": "Sort the child elements of Grid by Grid.Row, then Grid.Column. Overlapping elements, and elements that share a row or column with a spanning element, keep their order." },
     "sortSetters": { "type": "boolean", "default": false, "description": "Sort Setter elements by Property in the order of attributeGroups and firstLineAttributes. Setters matched by the same pattern keep the written order. Setters whose values are written as elements are put last. Requires attributeGroups." },
     "visualStatesBeforeContent": { "type": "boolean", "default": false, "description": "Put VisualStateManager.VisualStateGroups after the other property elements and before the content." },

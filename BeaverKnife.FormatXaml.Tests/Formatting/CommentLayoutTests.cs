@@ -109,7 +109,7 @@ public sealed class CommentLayoutTests
     }
 
     [Theory]
-    [InlineData("<Grid><!-- a\n           b --></Grid>", "<Grid>\n    <!-- a\n         b -->\n</Grid>")]
+    [InlineData("<Grid> <!-- a\n            b --></Grid>", "<Grid>\n    <!-- a\n         b -->\n</Grid>")]
     [InlineData("<Grid>\n<Button/> <!-- a\n               b -->\n</Grid>", "<Grid>\n    <Button /> <!-- a\n                    b -->\n</Grid>")]
     [InlineData("<Grid>\n    <B X=\"1\" Y=\"2\" Z=\"3\" /> <!-- a\n                                 b -->\n</Grid>", "<Grid>\n    <B X=\"1\"\n       Y=\"2\"\n       Z=\"3\" /> <!-- a\n                     b -->\n</Grid>")]
     [InlineData("<Grid>\n<TextBlock>x <!-- a\n                  b --></TextBlock>\n</Grid>", "<Grid>\n    <TextBlock>x <!-- a\n                      b --></TextBlock>\n</Grid>")]

@@ -198,7 +198,7 @@ public sealed class FormattingInvariantTests
     private static int GetCollapsedEnd(string source, ReadOnlySpan<XamlToken> tokens, int index, CollapseEmptyElements mode)
     {
         var token = tokens[index];
-        if ((mode == CollapseEmptyElements.None) || (token.Kind != XamlTokenKind.StartTag) || token.IsProtected || token.IsEmptyElement || (Text(source, token.Name).Split(':')[^1] == "String"))
+        if ((mode == CollapseEmptyElements.None) || (token.Kind != XamlTokenKind.StartTag) || token.IsProtected || token.IsEmptyElement || XamlNames.RequiresEndTag(source, in token))
         {
             return -1;
         }
