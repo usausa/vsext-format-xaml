@@ -9,14 +9,18 @@ XAML formatter for Visual Studio 2026 and the command line. Supports WPF, WinUI 
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces in tags, and empty elements in `.xaml` and `.axaml` files.  
 Text is not changed. In attribute values, only whitespace is changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. In comments, only whitespace is changed: multi-line comments move as a block, and the padding is changed only with `commentPadding`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and elements are reordered only with `sortGridChildren`, `sortSetters` and `visualStatesBeforeContent`.
 
+Before:
+
 ```xml
-<!-- Before -->
 <StackPanel><Button Name="Save"
     Grid.Row="1" Margin="4"   Content="Save"/>
   <TextBlock Text="Title"
            FontSize="20" >Hello</TextBlock></StackPanel>
+```
 
-<!-- After -->
+After:
+
+```xml
 <StackPanel>
     <Button Name="Save"
             Grid.Row="1"
@@ -82,7 +86,7 @@ format-xaml config migrate Settings.XamlStyler --output .format-xaml.json
 | `--write` | Write formatted files |
 | `--dry-run` | Report changes without writing files |
 | `--stdout` | Write the formatted text to stdout. Requires `-` as the path |
-| `--format <text\|json\|diff\|sarif>` | Report format. `diff` is only available with `format --dry-run`, and `sarif` (SARIF 2.1.0) with `check` |
+| `--format <format>` | Report format: `text`, `json`, `diff` or `sarif`. `diff` is only available with `format --dry-run`, and `sarif` (SARIF 2.1.0) with `check` |
 | `--exclude <pattern>` | Glob pattern of paths to exclude |
 | `--stdin-filename <path>` | Path used for configuration when reading from stdin (`-`) |
 | `--output <path>` | Write the converted configuration to a new file (`config migrate`) |
@@ -193,8 +197,8 @@ Comments and trailing commas are allowed.
 | `wrapMarkupExtensions` | `none` | `long`: break markup extensions after each comma when the attribute exceeds `maxLineLength`, `always`: always break them. Only values with two or more arguments in wrapped elements, except `x:Bind` and attributes whose names start with `x:`. Requires `formatMarkupExtensions` (and `maxLineLength` for `long`) |
 | `noWrapMarkupExtensions` | `["Binding"]` | Markup extension names (as written) that `wrapMarkupExtensions` does not break. `x:Bind` is never broken |
 | `thicknessAttributes` | `[]` | Attribute name patterns (one pattern of `attributeGroups` per item). Spaces around commas are removed in comma-separated numbers, e.g. `0, 4` to `0,4`. `Value` of `Setter` is matched by `Property`. Space-separated values are not changed |
-| `commentPadding` | `null` | Number of spaces (0-100) after `<!--` and before `-->` in single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
-| `indentComments` | `true` | Move the other lines of multi-line comments by the same width as `<!--`. They are not changed when one of them has too little indentation to move left |
+| `commentPadding` | `null` | Number of spaces (0-100) at the start and end of single-line comments (`null` keeps comments). Comments that contain both `<` and `>`, `#region` or `#endregion` are not changed, nor are comments that end with `-` when `0` |
+| `indentComments` | `true` | Move the other lines of multi-line comments by the same width as the start of the comment. They are not changed when one of them has too little indentation to move left |
 | `exclude` | `[]` | Glob patterns relative to the configuration file. A pattern without `/` matches a name at any level. `/Generated` matches only the one next to the configuration file |
 
 Whitespace in text, `String` elements, comments, CDATA, attribute values and `xml:space="preserve"` elements is not changed, except by `commentPadding`, `indentComments`, `formatMarkupExtensions`, `thicknessAttributes` and `endOfLine` (`xml:space="preserve"` elements are changed only by `endOfLine`).
@@ -209,7 +213,7 @@ See [configuration examples](https://github.com/usausa/vsext-format-xaml/blob/ma
 
 ## Excluding part of a file
 
-The part between `<!-- @formatter:off -->` and `<!-- @formatter:on -->` is not formatted. Without `@formatter:on`, the rest of the file is not formatted.
+The part between the comments `@formatter:off` and `@formatter:on` is not formatted. Without `@formatter:on`, the rest of the file is not formatted.
 
 ```xml
 <Grid>
@@ -221,7 +225,7 @@ The part between `<!-- @formatter:off -->` and `<!-- @formatter:on -->` is not f
 ```
 
 - The next `@formatter:on` ends the part, regardless of the element level.
-- A reason can follow the marker after a space or symbol, e.g. `<!-- @formatter:off: aligned by hand -->`.
+- A reason can follow the marker after a space or symbol, e.g. `@formatter:off: aligned by hand`.
 - The two comments are formatted like other comments.
 - `endOfLine`, `encoding` and `insertFinalNewline` are applied to the whole file.
 
