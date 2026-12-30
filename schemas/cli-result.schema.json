@@ -85,9 +85,9 @@
         "severity": { "enum": [ "info", "warning", "error" ] },
         "message": { "type": "string" },
         "line": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
-        "column": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ] },
-        "offset": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ] },
-        "length": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ] },
+        "column": { "oneOf": [ { "$ref": "#/$defs/positiveInteger" }, { "type": "null" } ], "description": "Column in UTF-16 code units." },
+        "offset": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ], "description": "Offset from the start of the text in UTF-16 code units." },
+        "length": { "oneOf": [ { "$ref": "#/$defs/nonNegativeInteger" }, { "type": "null" } ], "description": "Length in UTF-16 code units." },
         "location": { "$ref": "#/$defs/location" }
       },
       "dependentRequired": {
@@ -108,8 +108,8 @@
       "type": "object",
       "required": [ "offset", "length", "replacement" ],
       "properties": {
-        "offset": { "$ref": "#/$defs/nonNegativeInteger" },
-        "length": { "$ref": "#/$defs/nonNegativeInteger" },
+        "offset": { "$ref": "#/$defs/nonNegativeInteger", "description": "Offset from the start of the original text in UTF-16 code units." },
+        "length": { "$ref": "#/$defs/nonNegativeInteger", "description": "Length in the original text in UTF-16 code units." },
         "replacement": { "type": "string" }
       }
     },

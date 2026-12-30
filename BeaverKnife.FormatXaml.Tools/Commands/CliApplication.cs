@@ -91,14 +91,14 @@ internal sealed class CliApplication
 
         var checkCommand = new Command(CommandNames.Check, "Check whether files need formatting.");
         AddFormatSymbols(checkCommand);
-        checkCommand.SetAction((parseResult, token) => Task.FromResult(RunFormat(parseResult, CommandNames.Check, token)));
+        checkCommand.SetAction((parseResult, token) => RunFormatAsync(parseResult, CommandNames.Check, token));
 
         var formatCommand = new Command(CommandNames.Format, "Format files.");
         AddFormatSymbols(formatCommand);
         formatCommand.Add(dryRunOption);
         formatCommand.Add(writeOption);
         formatCommand.Add(stdoutOption);
-        formatCommand.SetAction((parseResult, token) => Task.FromResult(RunFormat(parseResult, CommandNames.Format, token)));
+        formatCommand.SetAction((parseResult, token) => RunFormatAsync(parseResult, CommandNames.Format, token));
 
         var showCommand = new Command("show", "Show the resolved configuration for a file.")
         {
@@ -150,7 +150,16 @@ internal sealed class CliApplication
             EnableDefaultExceptionHandler = false,
             ProcessTerminationTimeout = null
         };
-        return await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await parseResult.InvokeAsync(configuration, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var diagnostic = new Diagnostic(DiagnosticCodes.InternalError, DiagnosticSeverity.Error, ex.ToString(), null, null, null, null);
+            TextReportWriter.WriteDiagnostics(environment.Error, [diagnostic], null);
+            return ExitCodes.Error;
+        }
     }
 
     private static string GetToolVersion()
@@ -168,7 +177,7 @@ internal sealed class CliApplication
         command.Add(stdinFileNameOption);
     }
 
-    private int RunFormat(ParseResult parseResult, string command, CancellationToken cancellationToken)
+    private async Task<int> RunFormatAsync(ParseResult parseResult, string command, CancellationToken cancellationToken)
     {
         var paths = parseResult.GetValue(pathsArgument) ?? [];
         var format = parseResult.GetValue(formatOption) ?? FormatText;
@@ -191,7 +200,7 @@ internal sealed class CliApplication
             parseResult.GetValue(excludeOption) ?? [],
             stdinFileName,
             format == FormatJson);
-        var result = new FormatRunner(environment).Run(request, cancellationToken);
+        var result = await new FormatRunner(environment).RunAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (stdout)
         {

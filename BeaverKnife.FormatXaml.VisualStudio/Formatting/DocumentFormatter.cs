@@ -11,7 +11,7 @@ using Microsoft.VisualStudio.Extensibility.Editor;
 
 public sealed class DocumentFormatter
 {
-    public const string FileNamePattern = @"\.a?xaml$";
+    public const string FileNamePattern = @"(?i)\.a?xaml$";
 
     private const string CanceledMessage = "The edit was canceled.";
 
@@ -33,7 +33,7 @@ public sealed class DocumentFormatter
 
     public static string GetDisplayPath(Uri moniker) => moniker.IsAbsoluteUri && moniker.IsFile ? moniker.LocalPath : moniker.ToString();
 
-    public async Task<FormatOutcome> FormatAsync(Uri moniker, bool isSaving, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
+    public async Task<FormatOutcome> FormatAsync(Uri moniker, SaveWork? saveWork, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
     {
         if (!moniker.IsAbsoluteUri || !moniker.IsFile)
         {
@@ -47,7 +47,7 @@ public sealed class DocumentFormatter
 
         try
         {
-            return await FormatCoreAsync(moniker.LocalPath, version, isSaving, isReadOnly, trace, cancellationToken).ConfigureAwait(false);
+            return await FormatCoreAsync(moniker.LocalPath, version, saveWork, isReadOnly, trace, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -55,7 +55,7 @@ public sealed class DocumentFormatter
         }
     }
 
-    private async Task<FormatOutcome> FormatCoreAsync(string path, int startVersion, bool isSaving, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
+    private async Task<FormatOutcome> FormatCoreAsync(string path, int startVersion, SaveWork? saveWork, bool isReadOnly, FormatTrace trace, CancellationToken cancellationToken)
     {
         trace.Begin("options");
         var configuration = OptionsResolver.Resolve(path);
@@ -73,7 +73,7 @@ public sealed class DocumentFormatter
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
             trace.Begin("snapshot");
-            var document = await documents.ReadAsync(path, isSaving ? startVersion : null, cancellationToken).ConfigureAwait(false);
+            var document = await documents.ReadAsync(path, saveWork is null ? null : startVersion, cancellationToken).ConfigureAwait(false);
             if (document is null)
             {
                 return FormatOutcome.TextMismatch;
@@ -109,7 +109,12 @@ public sealed class DocumentFormatter
             trace.Begin("edit");
             var edits = TextEdits.Merge(source, result.Edits, MaxEditOperations);
             var text = TextEdits.Apply(source, result.Edits);
-            var state = await documents.EditAsync(document, edits, text, isSaving ? cancellationToken : CancellationToken.None).ConfigureAwait(false);
+            if (saveWork?.TryBeginEdit() == false)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            var state = await documents.EditAsync(document, edits, text, saveWork is null ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
             if (state is DocumentEditState.Applied or DocumentEditState.Merged)
             {
                 return FormatOutcome.Formatted(count) with { HasOtherChanges = (state == DocumentEditState.Merged) || (version != startVersion) };
@@ -121,7 +126,7 @@ public sealed class DocumentFormatter
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            if (isSaving)
+            if (saveWork is not null)
             {
                 break;
             }

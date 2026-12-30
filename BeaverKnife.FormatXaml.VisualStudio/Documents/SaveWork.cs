@@ -2,13 +2,15 @@ namespace BeaverKnife.FormatXaml.VisualStudio.Documents;
 
 using BeaverKnife.FormatXaml.VisualStudio.Formatting;
 
-internal sealed class SaveWork
+public sealed class SaveWork
 {
     private const int Running = 0;
 
-    private const int Completed = 1;
+    private const int Editing = 1;
 
-    private const int Abandoned = 2;
+    private const int Completed = 2;
+
+    private const int Abandoned = 3;
 
     private int state;
 
@@ -21,7 +23,11 @@ internal sealed class SaveWork
 
     public FormatTrace Trace { get; } = new();
 
-    public void Abandon() => Interlocked.CompareExchange(ref state, Abandoned, Running);
+    public bool TryBeginEdit() => Interlocked.CompareExchange(ref state, Editing, Running) == Running;
 
-    public bool Complete() => Interlocked.CompareExchange(ref state, Completed, Running) == Abandoned;
+    public bool TryAbandon() => Interlocked.CompareExchange(ref state, Abandoned, Running) == Running;
+
+    public void Abandon() => Interlocked.Exchange(ref state, Abandoned);
+
+    public bool Complete() => Interlocked.Exchange(ref state, Completed) == Abandoned;
 }

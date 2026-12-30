@@ -63,7 +63,7 @@ public sealed class FormatDocumentCommand : Command
                 if (await FindDocumentAsync(context, cancellation.Token).ConfigureAwait(false) is { } document)
                 {
                     path = DocumentFormatter.GetDisplayPath(document.Moniker);
-                    outcome = await formatter.FormatAsync(document.Moniker, false, false, trace, cancellation.Token).ConfigureAwait(false);
+                    outcome = await formatter.FormatAsync(document.Moniker, null, false, trace, cancellation.Token).ConfigureAwait(false);
                 }
                 else
                 {

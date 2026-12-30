@@ -17,7 +17,7 @@ internal sealed class FormatRunner
         this.environment = environment;
     }
 
-    public CliResult Run(FormatRequest request, CancellationToken cancellationToken)
+    public async Task<CliResult> RunAsync(FormatRequest request, CancellationToken cancellationToken)
     {
         var files = new List<FileResult>();
         var diagnostics = new List<Diagnostic>();
@@ -34,12 +34,14 @@ internal sealed class FormatRunner
                     if (output == FormatOutput.StandardOutput)
                     {
                         var path = PathDisplay.ToDisplay(fullPath, environment.CurrentDirectory);
-                        files.Add(new FileResult(path, FileStatus.Unchanged, null, [], []) { Content = environment.ReadStandardInput() });
+                        var content = await ReadStandardInputAsync(cancellationToken).ConfigureAwait(false);
+                        files.Add(new FileResult(path, FileStatus.Unchanged, null, [], []) { Content = content });
                     }
                 }
                 else
                 {
-                    var result = FileFormatter.Format(environment.ReadStandardInput(), configuration, output == FormatOutput.StandardOutput, cancellationToken);
+                    var content = await ReadStandardInputAsync(cancellationToken).ConfigureAwait(false);
+                    var result = FileFormatter.Format(content, configuration, output == FormatOutput.StandardOutput, cancellationToken);
                     files.Add(CreateResult(fullPath, result, output, request.IncludeTextHash));
                 }
             }
@@ -69,7 +71,7 @@ internal sealed class FormatRunner
                 }
             }
 
-            if ((files.Count == 0) && diagnostics.All(static x => x.Severity != DiagnosticSeverity.Error))
+            if ((files.Count == 0) && (diagnostics.Count == 0))
             {
                 diagnostics.Add(new Diagnostic(DiagnosticCodes.NoTarget, DiagnosticSeverity.Error, "No target files.", null, null, null, null));
             }
@@ -81,6 +83,9 @@ internal sealed class FormatRunner
 
         return new CliResult(request.Command, files, diagnostics);
     }
+
+    private Task<byte[]> ReadStandardInputAsync(CancellationToken cancellationToken) =>
+        Task.Run(environment.ReadStandardInput, CancellationToken.None).WaitAsync(cancellationToken);
 
     public static int GetExitCode(CliResult result)
     {

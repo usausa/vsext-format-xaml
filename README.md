@@ -7,7 +7,7 @@
 
 XAML formatter for Visual Studio 2026 and the command line. Supports WPF, WinUI 3, .NET MAUI and Avalonia.  
 It formats the indentation of element lines, line breaks between elements, line breaks and spaces in tags, and empty elements in `.xaml` and `.axaml` files.  
-Text is not changed. In attribute values, only whitespace is changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. In comments, only whitespace is changed: multi-line comments move as a block, and the padding is changed only with `commentPadding`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and elements are reordered only with `sortGridChildren`, `sortSetters` and `visualStatesBeforeContent`.
+Text is not changed, except for whitespace and blank lines between tags. In attribute values, only whitespace is changed, and only with `formatMarkupExtensions` and `thicknessAttributes`. In comments, only whitespace is changed: multi-line comments move as a block, and the padding is changed only with `commentPadding`. Line endings, encoding and the end of the file are changed only with `endOfLine`, `encoding` and `insertFinalNewline`, attributes are reordered only with `sortAttributes` and `firstLineAttributes`, and elements are reordered only with `sortGridChildren`, `sortSetters` and `visualStatesBeforeContent`.
 
 Before:
 

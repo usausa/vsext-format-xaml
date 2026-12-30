@@ -129,7 +129,7 @@ public sealed class BulkFormatter
                 timeout.CancelAfter(FileTimeout);
                 outcome = document is null
                     ? FormatFile(path, trace, timeout.Token)
-                    : await formatter.FormatAsync(document.Moniker, false, document.IsReadOnly, trace, timeout.Token).ConfigureAwait(false);
+                    : await formatter.FormatAsync(document.Moniker, null, document.IsReadOnly, trace, timeout.Token).ConfigureAwait(false);
                 if (document is not null && outcome.Kind == FormatOutcomeKind.Formatted)
                 {
                     var saved = !document.IsDirty && !outcome.HasOtherChanges && await formatter.SaveAsync(path, trace, CancellationToken.None).ConfigureAwait(false);

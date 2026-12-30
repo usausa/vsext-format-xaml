@@ -16,6 +16,8 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
 {
     private const string Trigger = "Save";
 
+    private static readonly TimeSpan EditLimit = TimeSpan.FromSeconds(2);
+
     private readonly VisualStudioExtensibility extensibility;
 
     private readonly OpenDocuments documents;
@@ -90,7 +92,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         var task = Task.Run(() => RunAsync(e.Moniker, work, timeout, token), CancellationToken.None);
         try
         {
-            var outcome = await task.WaitAsync(TimeSpan.FromMilliseconds(timeout), token).ConfigureAwait(false);
+            var outcome = await WaitAsync(task, work, timeout, token).ConfigureAwait(false);
             outcomes[path] = outcome;
             _ = log.WriteOutcomeAsync(Trigger, path, outcome, stopwatch.Elapsed, work.Trace);
         }
@@ -106,6 +108,18 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         {
             _ = log.WriteOutcomeAsync(Trigger, path, FormatOutcome.Failed(DiagnosticCodes.InternalError, ex.ToString()), stopwatch.Elapsed, work.Trace);
             throw;
+        }
+    }
+
+    private static async Task<FormatOutcome> WaitAsync(Task<FormatOutcome> task, SaveWork work, int timeout, CancellationToken token)
+    {
+        try
+        {
+            return await task.WaitAsync(TimeSpan.FromMilliseconds(timeout), token).ConfigureAwait(false);
+        }
+        catch (TimeoutException) when (!work.TryAbandon())
+        {
+            return await task.WaitAsync(EditLimit, token).ConfigureAwait(false);
         }
     }
 
@@ -148,7 +162,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
         {
             using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
             cancellation.CancelAfter(timeout);
-            return await formatter.FormatAsync(moniker, true, false, work.Trace, cancellation.Token).ConfigureAwait(false);
+            return await formatter.FormatAsync(moniker, work, false, work.Trace, cancellation.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -171,7 +185,7 @@ public sealed class SaveFormattingListener : IDocumentEventsListener
             FormatXamlSettings.SaveTimeout,
             CancellationToken.None,
             value => Volatile.Write(ref saveTimeout, value.ValueOrDefault(FormatXamlSettings.DefaultSaveTimeout))).ConfigureAwait(false);
-        var documentSubscription = await extensibility.Documents().SubscribeAsync(this, @"\.a?xaml(\?|$)", CancellationToken.None).ConfigureAwait(false);
+        var documentSubscription = await extensibility.Documents().SubscribeAsync(this, @"(?i)\.a?xaml(\?|$)", CancellationToken.None).ConfigureAwait(false);
         lock (sync)
         {
             subscriptions.Add(enabledSubscription);

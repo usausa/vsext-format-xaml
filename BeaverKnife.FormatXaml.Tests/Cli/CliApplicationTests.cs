@@ -398,10 +398,52 @@ public sealed class CliApplicationTests
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
-        var result = await CliRunner.RunAsync(temp.Path, null, cancellation.Token, "format", "--write");
+        var result = await CliRunner.RunAsync(temp.Path, [], cancellation.Token, "format", "--write");
 
         Assert.Equal(130, result.ExitCode);
         Assert.Equal(Unformatted, await File.ReadAllTextAsync(temp.Combine("MainPage.xaml"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CancellationStopsWaitingForStandardInput()
+    {
+        using var temp = new TempDirectory();
+        using var cancellation = new CancellationTokenSource();
+        var started = new TaskCompletionSource();
+        var closed = new TaskCompletionSource();
+        var task = CliRunner.RunAsync(
+            temp.Path,
+            () =>
+            {
+                started.SetResult();
+                closed.Task.Wait(CancellationToken.None);
+                return [];
+            },
+            cancellation.Token,
+            "check",
+            "-",
+            "--stdin-filename",
+            "MainPage.xaml");
+        await started.Task.WaitAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+
+        await cancellation.CancelAsync();
+        var completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).ConfigureAwait(true);
+        closed.SetResult();
+
+        Assert.Same(task, completed);
+        Assert.Equal(130, (await task.ConfigureAwait(true)).ExitCode);
+    }
+
+    [Fact]
+    public async Task UnexpectedExceptionIsInternalError()
+    {
+        using var temp = new TempDirectory();
+
+        var result = await CliRunner.RunAsync(temp.Path, static () => throw new InvalidOperationException("Failed to read."), TestContext.Current.CancellationToken, "check", "-", "--stdin-filename", "MainPage.xaml");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(result.Output);
+        Assert.StartsWith("error XAMLFORMAT900: System.InvalidOperationException: Failed to read.", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -429,8 +471,45 @@ public sealed class CliApplicationTests
 
         var result = await CliRunner.RunAsync(temp.Path, "check", "Generated/Page.xaml");
 
-        Assert.Equal(2, result.ExitCode);
+        Assert.Equal(0, result.ExitCode);
         Assert.Contains("warning XAMLFORMAT401: The file is excluded by .format-xaml.json.", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("No target files.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExcludedExplicitFileIsReportedWithExcludeOption()
+    {
+        using var temp = new TempDirectory();
+        temp.Write("MainPage.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "MainPage.xaml", "--exclude", "*.xaml");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("warning XAMLFORMAT401: The file is excluded by --exclude.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExcludedStandardInputIsReported()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "exclude": [ "Generated" ] }""");
+
+        var result = await CliRunner.RunAsync(temp.Path, Encoding.UTF8.GetBytes(Unformatted), TestContext.Current.CancellationToken, "check", "-", "--stdin-filename", "Generated/Page.xaml");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("warning XAMLFORMAT401: The file is excluded by .format-xaml.json.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExcludedFileDoesNotHideMissingPath()
+    {
+        using var temp = new TempDirectory();
+        temp.Write(ConfigurationKeys.FileName, """{ "exclude": [ "Generated" ] }""");
+        temp.Write("Generated/Page.xaml", Unformatted);
+
+        var result = await CliRunner.RunAsync(temp.Path, "check", "Generated/Page.xaml", "Missing.xaml");
+
+        Assert.Equal(2, result.ExitCode);
     }
 
     [Fact]
